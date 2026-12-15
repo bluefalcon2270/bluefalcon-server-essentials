@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Standalone CLI (bf-essentials)
-# Version: v1.2
+# Version: v1.3
 # Install Path: /opt/bluefalcon/essentials
 # Global Shortcut: bf-essentials
 # ==============================================================================
@@ -11,7 +11,7 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
 readonly SCRIPT_DIR
 readonly INSTALL_DIR="/opt/bluefalcon/essentials"
-readonly PANEL_INSTALLER_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-panel/main/install.sh"
+readonly ESS_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluefalcon-server-essentials/main/VERSION"
 
 # shellcheck source=core/actions.sh
 source "${SCRIPT_DIR}/core/actions.sh"
@@ -19,10 +19,9 @@ source "${SCRIPT_DIR}/core/actions.sh"
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     ESS_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    ESS_VERSION="v1.2"
+    ESS_VERSION="v1.3"
 fi
 readonly ESS_VERSION
-readonly DIM='\033[2m'
 
 # --- TTY Safety Trap (Rule 11) ---
 has_tty() {
@@ -34,7 +33,7 @@ restore_tty() {
     { stty sane </dev/tty; } 2>/dev/null || true
 }
 trap restore_tty EXIT
-trap 'restore_tty; echo -e "\n${YELLOW}[!] Interrupted.${NC}\n"; exit 130' INT TERM
+trap 'restore_tty; echo -e "\n${YELLOW}[!] Cancelled.${NC}\n"; exit 130' INT TERM
 
 require_root() {
     if [[ "${EUID}" -ne 0 ]]; then
@@ -66,53 +65,61 @@ pause_prompt() {
     echo ""
 }
 
-fmt_yes_no() {
+fmt_badge() {
     case "${1,,}" in
-        yes|enabled|active) echo -e "${GREEN}${1^^}${NC}" ;;
-        no|disabled|inactive|none|not_installed) echo -e "${RED}${1^^}${NC}" ;;
-        *) echo -e "${YELLOW}${1}${NC}" ;;
+        yes|enabled|on) echo -e "${GREEN}[ON]${NC}" ;;
+        active)         echo -e "${GREEN}[Active]${NC}" ;;
+        no|disabled|off) echo -e "${RED}[OFF]${NC}" ;;
+        inactive|none|not_installed) echo -e "${RED}[x]${NC}" ;;
+        *) echo -e "${GREEN}[${1}]${NC}" ;;
     esac
 }
 
-# --- Submenus ---
+# --- Sub-Menu: System Packages & Docker ---
 menu_packages() {
     while true; do
         clear
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "${BOLD_BLUE}                System Packages & Docker                      ${NC}"
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}             System Packages & Docker             ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
-        local pkg
-        for pkg in "${ESSENTIAL_PACKAGES[@]}"; do
-            if is_pkg_installed "${pkg}"; then
-                echo -e "  [${GREEN}✔${NC}] ${pkg}"
+
+        local -a all_items=("${ESSENTIAL_PACKAGES[@]}" "docker")
+        local col=0 item icon
+        for item in "${all_items[@]}"; do
+            if [[ "${item}" == "docker" ]]; then
+                if is_docker_installed; then icon="${GREEN}[✔]${NC}"; else icon="${RED}[x]${NC}"; fi
             else
-                echo -e "  [${RED}✖${NC}] ${pkg}"
+                if is_pkg_installed "${item}"; then icon="${GREEN}[✔]${NC}"; else icon="${RED}[x]${NC}"; fi
+            fi
+            printf "  %b %-13s" "${icon}" "${item}"
+            ((col++))
+            if (( col % 3 == 0 )); then
+                echo ""
             fi
         done
-        if is_docker_installed; then
-            echo -e "  [${GREEN}✔${NC}] Docker Engine & Compose"
-        else
-            echo -e "  [${RED}✖${NC}] Docker Engine & Compose"
-        fi
+        (( col % 3 != 0 )) && echo ""
+
         echo ""
-        echo -e "  ${CYAN}1.${NC} Install All Missing Packages & Docker"
+        echo -e "  ${CYAN}1.${NC} Install Missing Packages & Docker"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
+
         local c=""
-        read_tty "Select option: " c
+        read_tty "Select option [0-1]: " c
         case "${c}" in
             1)
                 echo ""
                 action_install_packages
                 pause_prompt
                 ;;
-            0|"") return ;;
+            0|"") return 0 ;;
             *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
         esac
     done
 }
 
+# --- Sub-Menu: SSH Settings ---
 menu_ssh() {
     while true; do
         clear
@@ -121,27 +128,32 @@ menu_ssh() {
         pw_raw="$(get_ssh_value "passwordauthentication" "unknown")"
         key_raw="$(get_ssh_value "pubkeyauthentication" "unknown")"
 
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "${BOLD_BLUE}                     SSH Hardening                            ${NC}"
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "  SSH Port        : ${BOLD}${port}${NC}"
-        echo -e "  Password Login  : $(fmt_yes_no "${pw_raw}")"
-        echo -e "  SSH Key Login   : $(fmt_yes_no "${key_raw}")"
-        echo -e "${BOLD_BLUE}--------------------------------------------------------------${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}                   SSH Settings                   ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
-        echo -e "  ${CYAN}1.${NC} Change User Password"
-        echo -e "  ${CYAN}2.${NC} Change SSH Port (with UFW anti-lockout)"
+        echo -e "  Port           : ${BOLD}${port}${NC}"
+        echo -e "  Password Login : $(fmt_badge "${pw_raw}")"
+        echo -e "  SSH Key Login  : $(fmt_badge "${key_raw}")"
+        echo ""
+        echo -e "  ${CYAN}1.${NC} Change Password"
+        echo -e "  ${CYAN}2.${NC} Change SSH Port"
         echo -e "  ${CYAN}3.${NC} Toggle Password Login"
         echo -e "  ${CYAN}4.${NC} Toggle SSH Key Login"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
+
         local c=""
-        read_tty "Select option: " c
+        read_tty "Select option [0-4]: " c
         case "${c}" in
             1)
+                clear
+                echo -e "${BOLD_BLUE}==================================================${NC}"
+                echo -e "${BOLD_BLUE}               Change SSH Password                ${NC}"
+                echo -e "${BOLD_BLUE}==================================================${NC}"
                 echo ""
                 local target_user=""
-                read_tty "Username to change password [root]: " target_user
+                read_tty "Enter Username [default: root]: " target_user
                 if has_tty; then
                     passwd "${target_user:-root}" </dev/tty
                 else
@@ -150,15 +162,28 @@ menu_ssh() {
                 pause_prompt
                 ;;
             2)
+                clear
+                echo -e "${BOLD_BLUE}==================================================${NC}"
+                echo -e "${BOLD_BLUE}                 Change SSH Port                  ${NC}"
+                echo -e "${BOLD_BLUE}==================================================${NC}"
                 echo ""
                 local new_port=""
-                read_tty "Enter new SSH port (1024-65535): " new_port
-                if [[ "${new_port}" =~ ^[0-9]+$ ]] && (( new_port >= 1024 && new_port <= 65535 )); then
+                while true; do
+                    read_tty "Enter New SSH Port (Current: ${port}, 0 to cancel): " new_port
+                    if [[ "${new_port}" == "0" || -z "${new_port}" ]]; then
+                        new_port=""
+                        break
+                    elif [[ "${new_port}" =~ ^[0-9]+$ ]] && (( new_port >= 1024 && new_port <= 65535 )); then
+                        break
+                    else
+                        echo -e "${RED}[✖] Invalid port. Must be between 1024 and 65535.${NC}"
+                    fi
+                done
+                if [[ -n "${new_port}" ]]; then
+                    echo ""
                     action_ssh_set_port "${new_port}"
-                else
-                    echo -e "${RED}[✖] Please choose a port between 1024 and 65535.${NC}"
+                    pause_prompt
                 fi
-                pause_prompt
                 ;;
             3)
                 echo ""
@@ -174,12 +199,58 @@ menu_ssh() {
                 action_ssh_toggle "PubkeyAuthentication" "${next_key}"
                 pause_prompt
                 ;;
-            0|"") return ;;
+            0|"") return 0 ;;
             *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
         esac
     done
 }
 
+# --- Sub-Menu: Swap Memory ---
+menu_swap() {
+    while true; do
+        clear
+        local swap_st
+        swap_st="$(get_swap_status)"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}                   Swap Memory                    ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo ""
+        echo -e "  Current Swap : ${BOLD}${swap_st}${NC}"
+        echo ""
+        echo -e "  ${CYAN}1.${NC} Create / Resize Swap"
+        echo -e "  ${CYAN}2.${NC} Remove Swap"
+        echo -e "  ${CYAN}0.${NC} Back"
+        echo ""
+
+        local c=""
+        read_tty "Select option [0-2]: " c
+        case "${c}" in
+            1)
+                echo ""
+                local sz=""
+                while true; do
+                    read_tty "Enter Swap Size in GB (1, 2, 4, 8) [default: 2]: " sz
+                    sz="${sz:-2}"
+                    if [[ "${sz}" =~ ^(1|2|4|8)$ ]]; then
+                        break
+                    fi
+                    echo -e "${RED}[✖] Invalid size. Choose 1, 2, 4, or 8.${NC}"
+                done
+                action_create_swap "${sz}"
+                pause_prompt
+                ;;
+            2)
+                echo ""
+                action_remove_swap
+                pause_prompt
+                ;;
+            0|"") return 0 ;;
+            *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
+# --- Sub-Menu: Performance & Security ---
 menu_hardening() {
     while true; do
         clear
@@ -189,76 +260,67 @@ menu_hardening() {
         ufw_st="$(get_ufw_status)"
         swap_st="$(get_swap_status)"
 
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "${BOLD_BLUE}                 Hardening & Performance                      ${NC}"
-        echo -e "${BOLD_BLUE}==============================================================${NC}"
-        echo -e "  Kernel BBR      : $(fmt_yes_no "${bbr}")"
-        echo -e "  Fail2Ban (SSH)  : $(fmt_yes_no "${f2b}")"
-        echo -e "  UFW Firewall    : $(fmt_yes_no "${ufw_st}")"
-        echo -e "  Swap Memory     : ${BOLD}${swap_st}${NC}"
-        echo -e "${BOLD_BLUE}--------------------------------------------------------------${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}              Performance & Security              ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
         echo ""
-        echo -e "  ${CYAN}1.${NC} Enable Kernel BBR Optimization"
-        echo -e "  ${CYAN}2.${NC} Install & Enable Fail2Ban (SSH Jail)"
-        echo -e "  ${CYAN}3.${NC} Enable UFW Firewall (Anti-Lockout)"
-        echo -e "  ${CYAN}4.${NC} Create / Resize Swap File (1G / 2G / 4G / 8G)"
-        echo -e "  ${CYAN}5.${NC} Remove Swap File"
+        printf "  ${CYAN}1.${NC} %-21s %b\n" "Kernel BBR" "$(fmt_badge "${bbr}")"
+        printf "  ${CYAN}2.${NC} %-21s %b\n" "Fail2Ban (SSH)" "$(fmt_badge "${f2b}")"
+        printf "  ${CYAN}3.${NC} %-21s %b\n" "UFW Firewall" "$(fmt_badge "${ufw_st}")"
+        printf "  ${CYAN}4.${NC} %-21s %b\n" "Swap Memory" "$(fmt_badge "${swap_st}")"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
+
         local c=""
-        read_tty "Select option: " c
+        read_tty "Select option [0-4]: " c
         case "${c}" in
             1) echo ""; action_enable_bbr; pause_prompt ;;
             2) echo ""; action_install_fail2ban; pause_prompt ;;
             3) echo ""; action_enable_ufw; pause_prompt ;;
-            4)
-                echo ""
-                local sz=""
-                read_tty "Swap size in GB [1 / 2 / 4 / 8] (default 2): " sz
-                action_create_swap "${sz:-2}"
-                pause_prompt
-                ;;
-            5) echo ""; action_remove_swap; pause_prompt ;;
-            0|"") return ;;
+            4) menu_swap ;;
+            0|"") return 0 ;;
             *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
         esac
     done
 }
 
-# Rule 9: Lightweight Web Panel delegation (zero duplication)
-menu_web_panel() {
-    if command -v bf-panel >/dev/null 2>&1; then
-        if has_tty; then
-            bf-panel </dev/tty
-        else
-            bf-panel
-        fi
-        restore_tty
-        return
+# --- Update Essentials ---
+update_essentials() {
+    clear
+    local latest_ver=""
+    latest_ver="$(curl -fsSL --max-time 6 "${ESS_VERSION_URL}" 2>/dev/null | tr -d '[:space:]' || true)"
+    latest_ver="${latest_ver:-${ESS_VERSION}}"
+
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}      🦅 BlueFalcon Server Essentials (${ESS_VERSION})      ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo ""
+
+    if [[ "${ESS_VERSION}" == "${latest_ver}" ]]; then
+        echo -e "  Status          : ${GREEN}Up to date${NC}"
+        echo -e "  Current Version : ${BOLD}${ESS_VERSION}${NC}"
+        echo -e "  Latest Version  : ${BOLD}${latest_ver}${NC}"
+        pause_prompt
+        return 0
     fi
 
+    echo -e "  Status          : ${GREEN}Already installed${NC}"
+    echo -e "  Current Version : ${BOLD}${ESS_VERSION}${NC}"
+    echo -e "  Latest Version  : ${CYAN}${BOLD}${latest_ver}${NC}"
     echo ""
-    echo -e "${YELLOW}[i] The unified BlueFalcon Web Panel (bf-panel) is not installed yet.${NC}"
-    local ans=""
-    read_tty "Install BlueFalcon Server Panel now? [Y/n]: " ans
-    case "${ans:-Y}" in
-        [Nn]*) return ;;
+
+    local upd=""
+    read_tty "Update BlueFalcon Server Essentials to ${latest_ver}? [Y/n]: " upd
+    case "${upd:-Y}" in
+        [Nn]*) return 0 ;;
         *)
-            local tmp
-            tmp="$(mktemp /tmp/bf-panel-XXXXXX.sh)"
-            if curl -fsSL --max-time 20 "${PANEL_INSTALLER_URL}" -o "${tmp}"; then
-                chmod +x "${tmp}"
-                if has_tty; then
-                    bash "${tmp}" </dev/tty
-                else
-                    bash "${tmp}"
-                fi
-                rm -f "${tmp}"
-                restore_tty
+            echo ""
+            BF_NO_LAUNCH=1 BF_NON_INTERACTIVE=1 bash "${INSTALL_DIR}/install.sh"
+            pause_prompt
+            if has_tty; then
+                exec "${INSTALL_DIR}/cli.sh" </dev/tty
             else
-                rm -f "${tmp}"
-                echo -e "${RED}[✖] Failed to download Web Panel installer.${NC}"
-                pause_prompt
+                exec "${INSTALL_DIR}/cli.sh"
             fi
             ;;
     esac
@@ -266,19 +328,21 @@ menu_web_panel() {
 
 print_status_cli() {
     echo ""
-    echo -e "${BOLD_BLUE}BlueFalcon Server Essentials (${ESS_VERSION}) — Host Status${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}      🦅 BlueFalcon Server Essentials (${ESS_VERSION})      ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
     echo -e "  SSH Port      : $(get_ssh_value "port" "22")"
-    echo -e "  Kernel BBR    : $(get_bbr_status)"
-    echo -e "  Fail2Ban      : $(get_fail2ban_status)"
-    echo -e "  UFW Firewall  : $(get_ufw_status)"
-    echo -e "  Swap          : $(get_swap_status)"
-    echo -e "  Docker        : $(is_docker_installed && echo 'installed' || echo 'not_installed')"
+    echo -e "  Kernel BBR    : $(fmt_badge "$(get_bbr_status)")"
+    echo -e "  Fail2Ban      : $(fmt_badge "$(get_fail2ban_status)")"
+    echo -e "  UFW Firewall  : $(fmt_badge "$(get_ufw_status)")"
+    echo -e "  Swap          : $(fmt_badge "$(get_swap_status)")"
+    echo -e "  Docker        : $(is_docker_installed && echo -e "${GREEN}[Installed]${NC}" || echo -e "${RED}[x]${NC}")"
     echo ""
 }
 
 show_help() {
-    echo "BlueFalcon Server Essentials CLI (${ESS_VERSION})"
+    echo "BlueFalcon Server Essentials (${ESS_VERSION})"
     echo ""
     echo "Usage: bf-essentials [command]"
     echo ""
@@ -291,18 +355,16 @@ show_help() {
 
 show_main_menu() {
     clear
-    echo -e "${BOLD_BLUE}==============================================================${NC}"
-    echo -e "${BOLD_BLUE}       🦅 BlueFalcon Server Essentials (${ESS_VERSION})          ${NC}"
-    echo -e "${BOLD_BLUE}==============================================================${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}      🦅 BlueFalcon Server Essentials (${ESS_VERSION})      ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
-    echo -e "  ${CYAN}1.${NC} Update System (apt update & upgrade)"
+    echo -e "  ${CYAN}1.${NC} Update System"
     echo -e "  ${CYAN}2.${NC} System Packages & Docker"
-    echo -e "  ${CYAN}3.${NC} SSH Hardening & Settings"
-    echo -e "  ${CYAN}4.${NC} Performance & Security (BBR, Fail2Ban, UFW, Swap)"
-    echo -e "  ${DIM}--------------------------------------------------------------${NC}"
-    echo -e "  ${CYAN}5.${NC} Web Panel (${CYAN}bf-panel${NC})"
-    echo -e "  ${CYAN}6.${NC} Update Server Essentials"
-    echo -e "  ${CYAN}7.${NC} Uninstall Server Essentials"
+    echo -e "  ${CYAN}3.${NC} SSH Settings"
+    echo -e "  ${CYAN}4.${NC} Performance & Security"
+    echo -e "  ${CYAN}5.${NC} Update Essentials"
+    echo -e "  ${CYAN}6.${NC} Uninstall Essentials"
     echo -e "  ${CYAN}0.${NC} Exit"
     echo ""
 }
@@ -334,7 +396,7 @@ main() {
     while true; do
         show_main_menu
         local choice=""
-        read_tty "Select option [0-7]: " choice
+        read_tty "Select option [0-6]: " choice
         case "${choice}" in
             1)
                 clear
@@ -344,13 +406,8 @@ main() {
             2) menu_packages ;;
             3) menu_ssh ;;
             4) menu_hardening ;;
-            5) menu_web_panel ;;
+            5) update_essentials ;;
             6)
-                echo ""
-                BF_NO_LAUNCH=1 BF_NON_INTERACTIVE=1 bash "${INSTALL_DIR}/install.sh"
-                pause_prompt
-                ;;
-            7)
                 if [[ -x "${INSTALL_DIR}/uninstall.sh" ]]; then
                     if has_tty; then
                         bash "${INSTALL_DIR}/uninstall.sh" </dev/tty
@@ -364,7 +421,7 @@ main() {
                 fi
                 ;;
             0)
-                echo -e "\n${GREEN}[✔]${NC} Exiting bf-essentials.\n"
+                echo -e "\nBye! Run '${CYAN}bf-essentials${NC}' anytime.\n"
                 exit 0
                 ;;
             *)

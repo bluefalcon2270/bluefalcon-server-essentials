@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Uninstaller
-# Version: v1.2
+# Version: v1.3
 # ==============================================================================
 
 set -uo pipefail
@@ -12,9 +12,11 @@ readonly PANEL_SERVICE="bluefalcon-panel"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
-readonly YELLOW='\033[1;33m'
-readonly CYAN='\033[0;36m'
+readonly BOLD_BLUE='\033[1;34m'
 readonly NC='\033[0m'
+
+ESS_VERSION="v1.3"
+[[ -f "${INSTALL_DIR}/VERSION" ]] && ESS_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 
 has_tty() {
     ( exec 3<>/dev/tty ) 2>/dev/null
@@ -32,17 +34,19 @@ if [[ "${EUID}" -ne 0 ]]; then
 fi
 
 if [[ "${BF_NON_INTERACTIVE:-0}" != "1" ]] && has_tty; then
+    clear
+    echo -e "${BOLD_BLUE}==================================================${NC}"
+    echo -e "${BOLD_BLUE}        Uninstall Server Essentials (${ESS_VERSION})        ${NC}"
+    echo -e "${BOLD_BLUE}==================================================${NC}"
     echo ""
-    echo -e "${YELLOW}[!] WARNING: This will uninstall BlueFalcon Server Essentials (${INSTALL_DIR}).${NC}"
-    echo -e "${GREEN}[i] Installed system packages, SSH settings, and other BlueFalcon modules will NOT be deleted.${NC}"
+    echo -e "  Removes : ${INSTALL_DIR}, bf-essentials"
+    echo -e "  Keeps   : Installed packages, SSH & other tools"
+    echo ""
     ans=""
     read -rp "Uninstall BlueFalcon Server Essentials? [y/N]: " ans </dev/tty || true
     case "${ans}" in
         [Yy]|[Yy][Ee][Ss]) ;;
-        *)
-            echo -e "${CYAN}[i]${NC} Uninstall cancelled."
-            exit 0
-            ;;
+        *) exit 0 ;;
     esac
 fi
 
@@ -53,4 +57,4 @@ if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 &&
     systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
 fi
 
-echo -e "${GREEN}[✔] BlueFalcon Server Essentials uninstalled cleanly.${NC}"
+echo -e "\n${GREEN}[✔] BlueFalcon Server Essentials uninstalled.${NC}\n"

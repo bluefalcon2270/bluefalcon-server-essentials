@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.3] - 2026-12-15
+### Changed
+- Redesigned `install.sh` with the unified 50-char intro card, automatic GitHub version comparison (skips update screen when already on the latest version), and automatic launch into `bf-essentials` without a second launch prompt.
+- Redesigned `cli.sh` (`bf-essentials`) and `uninstall.sh` to the unified minimal layout (`Update System`, `System Packages & Docker`, `SSH Settings`, `Performance & Security`, `Update Essentials`, `Uninstall Essentials`), 3-column package status grid, and consistent `(Current: X, 0 to cancel)` / `[default: ...]` prompts.
+
 ## [v1.2] - 2026-12-15
 ### Fixed
 - Guarded `systemctl restart bluefalcon-panel` in `install.sh` and `uninstall.sh` with `BF_FROM_PANEL != 1` so installing or uninstalling from the Web Panel `+ Add Module` store completes cleanly with exit code `0` instead of receiving `SIGTERM` mid-script.
