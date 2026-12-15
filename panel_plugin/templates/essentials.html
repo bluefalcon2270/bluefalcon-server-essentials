@@ -1,0 +1,204 @@
+{% extends 'base.html' %}
+{% block title %}Server Essentials | BlueFalcon Panel{% endblock %}
+{% block header_title %}Server Essentials{% endblock %}
+
+{% block content %}
+<div class="max-w-6xl space-y-6">
+    <!-- Sub-Navigation Tabs -->
+    <div class="flex flex-wrap gap-2 border-b border-[#2C2C2E] pb-3">
+        {% set tabs = [
+            ('update', 'Update System'),
+            ('packages', 'System Packages & Docker'),
+            ('ssh', 'SSH Settings'),
+            ('hardening', 'Hardening & Tuning')
+        ] %}
+        {% for key, label in tabs %}
+        <a href="/essentials/?tab={{ key }}" class="px-4 py-2 rounded-full text-sm transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
+            {{ label }}
+        </a>
+        {% endfor %}
+    </div>
+
+    <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
+
+    <!-- TAB 1: UPDATE SYSTEM -->
+    {% if active_tab == 'update' %}
+    <div class="material-card p-6 space-y-4">
+        <h2 class="text-lg font-bold text-gray-100">Update &amp; Upgrade System</h2>
+        <p class="text-sm text-gray-400">
+            Executes <code class="text-[#A8C7FA] bg-[#111113] px-2 py-0.5 rounded">apt-get update &amp;&amp; apt-get upgrade -y</code> with safe non-interactive config preservation and streams live output in the Deployment Terminal.
+        </p>
+        <button type="button" onclick="triggerEssentialsAction({ action: 'update_system' }, 'System update started')" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
+            Run System Update
+        </button>
+    </div>
+    {% endif %}
+
+    <!-- TAB 2: SYSTEM PACKAGES & DOCKER -->
+    {% if active_tab == 'packages' %}
+    <div class="material-card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+                <h2 class="text-lg font-bold text-gray-100">Essential Packages &amp; Docker</h2>
+                <p class="text-xs text-gray-400 mt-0.5">Green = installed · Red = missing</p>
+            </div>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'install_packages' }, 'Installing missing packages & Docker')" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
+                + Install Missing
+            </button>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+            {% for pkg in packages %}
+            <div class="flex items-center gap-2 bg-[#111113] border border-[#2C2C2E] rounded-xl px-3 py-2.5">
+                <span class="w-2 h-2 rounded-full shrink-0 {% if pkg.installed %}bg-[#81C995]{% else %}bg-[#F28B82]{% endif %}"></span>
+                <span class="font-mono text-xs truncate {% if pkg.installed %}text-gray-200{% else %}text-[#F28B82]{% endif %}">{{ pkg.name }}</span>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- TAB 3: SSH SETTINGS -->
+    {% if active_tab == 'ssh' %}
+    <div class="max-w-2xl space-y-5">
+        <div class="material-card p-6 space-y-4">
+            <h2 class="text-base font-bold text-gray-100">SSH Port</h2>
+            <div class="flex flex-wrap items-end gap-3">
+                <div class="flex-1 min-w-[180px]">
+                    <label class="block text-xs text-gray-400 mb-1.5">Current Port: <span class="font-mono text-[#A8C7FA]">{{ ssh.port }}</span></label>
+                    <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-4 py-2.5 rounded-xl font-mono text-sm">
+                </div>
+                <button type="button" onclick="applySshPort()" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
+                    Apply &amp; Restart SSH
+                </button>
+            </div>
+            <p class="text-xs text-[#FDE293]">Anti-lockout: Automatically allows the new port in UFW (if installed) and validates <code class="font-mono">sshd -t</code> before restarting SSH.</p>
+        </div>
+
+        <div class="material-card p-6 space-y-3">
+            <h2 class="text-base font-bold text-gray-100">Authentication Methods</h2>
+
+            <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-5 py-4">
+                <div>
+                    <p class="text-sm font-semibold text-gray-100">Password Login</p>
+                    <p class="text-xs text-gray-400 mt-0.5">PasswordAuthentication — <span class="font-mono uppercase {% if ssh.passwordauthentication == 'yes' %}text-[#81C995]{% else %}text-[#F28B82]{% endif %}">{{ ssh.passwordauthentication }}</span></p>
+                </div>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating PasswordAuthentication')"
+                    class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}">
+                    <span class="thumb"></span>
+                </button>
+            </div>
+
+            <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-5 py-4">
+                <div>
+                    <p class="text-sm font-semibold text-gray-100">SSH Key Login</p>
+                    <p class="text-xs text-gray-400 mt-0.5">PubkeyAuthentication — <span class="font-mono uppercase {% if ssh.pubkeyauthentication == 'yes' %}text-[#81C995]{% else %}text-[#F28B82]{% endif %}">{{ ssh.pubkeyauthentication }}</span></p>
+                </div>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating PubkeyAuthentication')"
+                    class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}">
+                    <span class="thumb"></span>
+                </button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <!-- TAB 4: HARDENING & TUNING -->
+    {% if active_tab == 'hardening' %}
+    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- BBR -->
+        <div class="sanaie-card flex flex-col justify-between space-y-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold text-gray-100">Kernel BBR Optimization</h3>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.bbr == 'enabled' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.bbr | upper }}</span>
+                </div>
+                <p class="text-sm text-gray-400 mt-2">Enables Google's TCP BBR congestion control and <code class="font-mono text-[#A8C7FA]">fq</code> qdisc for higher VPS throughput and lower latency.</p>
+            </div>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling Kernel BBR')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Enable BBR</button>
+        </div>
+
+        <!-- Fail2Ban -->
+        <div class="sanaie-card flex flex-col justify-between space-y-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold text-gray-100">Fail2Ban SSH Protection</h3>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.fail2ban == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.fail2ban | upper }}</span>
+                </div>
+                <p class="text-sm text-gray-400 mt-2">Automatically bans IPs attempting SSH brute-force attacks (5 retries → 1h ban on active SSH port).</p>
+            </div>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Configuring Fail2Ban')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Install / Enable Fail2Ban</button>
+        </div>
+
+        <!-- UFW Firewall -->
+        <div class="sanaie-card flex flex-col justify-between space-y-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold text-gray-100">UFW Firewall</h3>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.ufw == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.ufw | upper }}</span>
+                </div>
+                <p class="text-sm text-gray-400 mt-2">Enables UFW with deny-incoming defaults while safely allowing your current SSH and Web Panel ports first.</p>
+            </div>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Configuring UFW Firewall')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Enable Anti-Lockout UFW</button>
+        </div>
+
+        <!-- Swap Manager -->
+        <div class="sanaie-card flex flex-col justify-between space-y-4">
+            <div>
+                <div class="flex items-center justify-between">
+                    <h3 class="text-base font-bold text-gray-100">Swap File Manager</h3>
+                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-[#1C1C1E] border border-[#2C2C2E] text-[#A8C7FA]">{{ hardening.swap }}</span>
+                </div>
+                <p class="text-sm text-gray-400 mt-2">Create or resize a persistent <code class="font-mono">/swapfile</code> to prevent out-of-memory kills on low-RAM VPS instances.</p>
+            </div>
+            <div class="flex items-center gap-2">
+                <select id="swap-size-select" class="px-3 py-2.5 rounded-xl text-sm font-mono">
+                    <option value="1">1 GB</option>
+                    <option value="2" selected>2 GB</option>
+                    <option value="4">4 GB</option>
+                    <option value="8">8 GB</option>
+                </select>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-select').value }, 'Creating swap file')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">Create Swap</button>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap file')" class="px-3.5 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#4F2222] text-[#F28B82] font-semibold text-sm transition">Remove</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+</div>
+
+<script>
+    function showEssAlert(msg, isError) {
+        const el = document.getElementById('ess-alert');
+        el.textContent = msg;
+        el.className = isError
+            ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
+            : 'px-4 py-3 rounded-xl text-sm font-medium bg-[#14331C] border border-[#81C995]/40 text-[#81C995]';
+        el.classList.remove('hidden');
+    }
+
+    async function triggerEssentialsAction(body, okMsg) {
+        try {
+            const res = await fetch('/essentials/api/action', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(body)
+            });
+            const data = await res.json();
+            if (!res.ok || !data.ok) {
+                showEssAlert(data.error || data.message || 'Action failed.', true);
+                return;
+            }
+            if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
+            showEssAlert(okMsg + ' — streaming live output in Deployment Terminal below.', false);
+        } catch (err) {
+            showEssAlert('Request failed: ' + err, true);
+        }
+    }
+
+    function applySshPort() {
+        const port = document.getElementById('ssh-port-input').value.trim();
+        triggerEssentialsAction({ action: 'ssh_set_port', ssh_port: port }, `Updating SSH port to ${port}`);
+    }
+</script>
+{% endblock %}

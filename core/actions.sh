@@ -1,0 +1,365 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# BlueFalcon Server Essentials — Shared Core Engine
+# Version: v1.1
+# Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
+# ==============================================================================
+
+set -uo pipefail
+
+readonly SSH_CONFIG="/etc/ssh/sshd_config"
+readonly BBR_SYSCTL_FILE="/etc/sysctl.d/99-bluefalcon-bbr.conf"
+readonly F2B_JAIL_FILE="/etc/fail2ban/jail.d/bluefalcon-sshd.local"
+readonly SWAP_FILE="/swapfile"
+
+readonly -a ESSENTIAL_PACKAGES=(
+    curl wget git htop unzip zip nano net-tools tmux screen
+    socat cron ufw iptables nftables qrencode dnsutils
+)
+
+# --- Colors ---
+readonly GREEN='\033[0;32m'
+readonly RED='\033[0;31m'
+readonly YELLOW='\033[1;33m'
+readonly BOLD_BLUE='\033[1;34m'
+readonly CYAN='\033[0;36m'
+readonly BOLD='\033[1m'
+readonly NC='\033[0m'
+
+# ==============================================================================
+# --- Status Helpers ---
+# ==============================================================================
+is_pkg_installed() {
+    local pkg="$1"
+    dpkg-query -W -f='${Status}' "${pkg}" 2>/dev/null | grep -q "ok installed"
+}
+
+is_docker_installed() {
+    command -v docker >/dev/null 2>&1 && is_pkg_installed "docker-compose-plugin"
+}
+
+get_ssh_value() {
+    local key="$1"
+    local default_val="$2"
+    local val=""
+    if command -v sshd >/dev/null 2>&1; then
+        val="$(sshd -T 2>/dev/null | grep -i "^${key} " | head -n 1 | awk '{print $2}')"
+    fi
+    echo "${val:-${default_val}}"
+}
+
+get_bbr_status() {
+    local cc=""
+    cc="$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || true)"
+    if [[ "${cc}" == "bbr" ]]; then
+        echo "enabled"
+    else
+        echo "${cc:-disabled}"
+    fi
+}
+
+get_fail2ban_status() {
+    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet fail2ban 2>/dev/null; then
+        echo "active"
+    elif is_pkg_installed "fail2ban"; then
+        echo "inactive"
+    else
+        echo "not_installed"
+    fi
+}
+
+get_ufw_status() {
+    if ! command -v ufw >/dev/null 2>&1; then
+        echo "not_installed"
+        return
+    fi
+    if ufw status 2>/dev/null | head -n 1 | grep -qi "active"; then
+        echo "active"
+    else
+        echo "inactive"
+    fi
+}
+
+get_swap_status() {
+    if command -v swapon >/dev/null 2>&1; then
+        local total
+        total="$(free -h 2>/dev/null | awk '/^Swap:/ {print $2}')"
+        if [[ -n "${total}" && "${total}" != "0B" ]]; then
+            echo "${total}"
+            return
+        fi
+    fi
+    echo "none"
+}
+
+# ==============================================================================
+# --- System Update & Packages ---
+# ==============================================================================
+action_update_system() {
+    echo -e "${BOLD_BLUE}=== Updating System Repositories ===${NC}"
+    export DEBIAN_FRONTEND=noninteractive
+    dpkg --configure -a || true
+    apt-get update -y
+
+    echo ""
+    echo -e "${BOLD_BLUE}=== Upgrading Installed Packages ===${NC}"
+    apt-get upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
+
+    echo ""
+    echo -e "${GREEN}[✔] System update and upgrade completed!${NC}"
+}
+
+action_install_docker() {
+    echo -e "${CYAN}[*]${NC} Installing Docker Engine & Docker Compose plugin..."
+    export DEBIAN_FRONTEND=noninteractive
+    # shellcheck disable=SC1091
+    . /etc/os-release
+    apt-get update -y
+    apt-get install -y ca-certificates curl gnupg lsb-release
+    install -m 0755 -d /etc/apt/keyrings
+    curl -fsSL "https://download.docker.com/linux/${ID}/gpg" -o /etc/apt/keyrings/docker.asc
+    chmod a+r /etc/apt/keyrings/docker.asc
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.asc] https://download.docker.com/linux/${ID} ${VERSION_CODENAME} stable" > /etc/apt/sources.list.d/docker.list
+    apt-get update -y
+    apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
+    systemctl enable --now docker 2>/dev/null || true
+    echo -e "${GREEN}[✔]${NC} Docker Engine & Compose installed."
+}
+
+action_install_packages() {
+    echo -e "${BOLD_BLUE}=== Installing Missing Essential Packages ===${NC}"
+    export DEBIAN_FRONTEND=noninteractive
+    dpkg --configure -a || true
+
+    local missing=()
+    local pkg
+    for pkg in "${ESSENTIAL_PACKAGES[@]}"; do
+        if is_pkg_installed "${pkg}"; then
+            echo -e "  ${GREEN}[✔]${NC} ${pkg} (already installed)"
+        else
+            missing+=("${pkg}")
+        fi
+    done
+
+    if (( ${#missing[@]} > 0 )); then
+        echo ""
+        echo -e "${CYAN}[*]${NC} Installing: ${missing[*]}"
+        apt-get update -y
+        apt-get install -y "${missing[@]}"
+    else
+        echo -e "${GREEN}[✔]${NC} All core utility packages are already installed."
+    fi
+
+    echo ""
+    if is_docker_installed; then
+        echo -e "  ${GREEN}[✔]${NC} Docker Engine & Compose (already installed)"
+    else
+        action_install_docker
+    fi
+
+    echo ""
+    echo -e "${GREEN}[✔] Essential packages installation finished!${NC}"
+}
+
+# ==============================================================================
+# --- SSH Configuration (Anti-Lockout) ---
+# ==============================================================================
+_update_ssh_directive() {
+    local key="$1"
+    local value="$2"
+
+    if [[ ! -f "${SSH_CONFIG}" ]]; then
+        echo -e "${RED}[✖] ${SSH_CONFIG} not found.${NC}"
+        return 1
+    fi
+
+    cp "${SSH_CONFIG}" "${SSH_CONFIG}.bak"
+    if grep -iqE "^#?\s*${key}\s+" "${SSH_CONFIG}"; then
+        sed -i -E "s|^#?\s*${key}\s+.*|${key} ${value}|I" "${SSH_CONFIG}"
+    else
+        printf '\n%s %s\n' "${key}" "${value}" >> "${SSH_CONFIG}"
+    fi
+
+    if sshd -t; then
+        systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+        echo -e "${GREEN}[✔]${NC} SSH updated: ${BOLD}${key} ${value}${NC}"
+        return 0
+    else
+        echo -e "${RED}[✖] Invalid SSH configuration detected. Restoring backup...${NC}"
+        mv "${SSH_CONFIG}.bak" "${SSH_CONFIG}"
+        return 1
+    fi
+}
+
+action_ssh_set_port() {
+    local new_port="${1:-}"
+    if [[ ! "${new_port}" =~ ^[0-9]+$ ]] || (( new_port < 1 || new_port > 65535 )); then
+        echo -e "${RED}[✖] Invalid SSH port: ${new_port} (must be 1-65535).${NC}"
+        return 1
+    fi
+
+    # Anti-lockout: open the new SSH port in UFW BEFORE restarting sshd
+    if command -v ufw >/dev/null 2>&1; then
+        ufw allow "${new_port}/tcp" >/dev/null 2>&1 || true
+        echo -e "${CYAN}[*]${NC} Allowed ${new_port}/tcp in UFW (anti-lockout)."
+    fi
+
+    _update_ssh_directive "Port" "${new_port}"
+}
+
+action_ssh_toggle() {
+    local key="${1:-}"
+    local value="${2:-}"
+    case "${key}" in
+        PasswordAuthentication|PubkeyAuthentication) ;;
+        *)
+            echo -e "${RED}[✖] Unsupported SSH key: ${key}${NC}"
+            return 1
+            ;;
+    esac
+    case "${value,,}" in
+        yes|no) ;;
+        *)
+            echo -e "${RED}[✖] Value must be 'yes' or 'no'.${NC}"
+            return 1
+            ;;
+    esac
+    _update_ssh_directive "${key}" "${value,,}"
+}
+
+# ==============================================================================
+# --- Hardening & Performance (BBR, Fail2Ban, UFW, Swap) ---
+# ==============================================================================
+action_enable_bbr() {
+    echo -e "${CYAN}[*]${NC} Enabling Kernel BBR congestion control..."
+    cat > "${BBR_SYSCTL_FILE}" <<'EOF'
+# BlueFalcon Server Essentials — Kernel BBR Optimization
+net.core.default_qdisc=fq
+net.ipv4.tcp_congestion_control=bbr
+EOF
+    sysctl --system >/dev/null 2>&1 || sysctl -p "${BBR_SYSCTL_FILE}"
+    local active_cc
+    active_cc="$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo 'unknown')"
+    if [[ "${active_cc}" == "bbr" ]]; then
+        echo -e "${GREEN}[✔]${NC} Kernel BBR is active (${active_cc})."
+    else
+        echo -e "${YELLOW}[!] Applied sysctl config, current congestion control: ${active_cc}.${NC}"
+    fi
+}
+
+action_install_fail2ban() {
+    echo -e "${CYAN}[*]${NC} Installing & configuring Fail2Ban for SSH protection..."
+    export DEBIAN_FRONTEND=noninteractive
+    apt-get update -y
+    apt-get install -y fail2ban
+
+    local ssh_port
+    ssh_port="$(get_ssh_value "port" "22")"
+    mkdir -p /etc/fail2ban/jail.d
+    cat > "${F2B_JAIL_FILE}" <<EOF
+[sshd]
+enabled = true
+port = ${ssh_port}
+backend = systemd
+maxretry = 5
+bantime = 1h
+findtime = 10m
+EOF
+    systemctl enable --now fail2ban
+    systemctl restart fail2ban
+    echo -e "${GREEN}[✔]${NC} Fail2Ban enabled and protecting SSH port ${ssh_port}."
+}
+
+action_enable_ufw() {
+    echo -e "${CYAN}[*]${NC} Configuring UFW Firewall with anti-lockout rules..."
+    export DEBIAN_FRONTEND=noninteractive
+    if ! command -v ufw >/dev/null 2>&1; then
+        apt-get update -y
+        apt-get install -y ufw
+    fi
+
+    local ssh_port
+    ssh_port="$(get_ssh_value "port" "22")"
+    ufw default deny incoming
+    ufw default allow outgoing
+    ufw allow "${ssh_port}/tcp" comment "SSH (BlueFalcon anti-lockout)"
+    echo -e "${GREEN}[✔]${NC} Allowed SSH port ${ssh_port}/tcp."
+
+    # Also allow active BlueFalcon Server Panel port if installed
+    if [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+        local panel_port
+        panel_port="$(cd /opt/bluefalcon/panel && /opt/bluefalcon/panel/.venv/bin/python -m app.cli_helper get-port 2>/dev/null || true)"
+        if [[ "${panel_port}" =~ ^[0-9]+$ ]]; then
+            ufw allow "${panel_port}/tcp" comment "BlueFalcon Web Panel"
+            echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon Web Panel port ${panel_port}/tcp."
+        fi
+    fi
+
+    ufw --force enable
+    echo -e "${GREEN}[✔]${NC} UFW firewall is now active."
+}
+
+action_create_swap() {
+    local size_gb="${1:-2}"
+    if [[ ! "${size_gb}" =~ ^(1|2|4|8)$ ]]; then
+        echo -e "${RED}[✖] Swap size must be 1, 2, 4, or 8 GB.${NC}"
+        return 1
+    fi
+
+    if [[ -f "${SWAP_FILE}" ]]; then
+        echo -e "${YELLOW}[!] Existing ${SWAP_FILE} detected. Recreating with ${size_gb}G...${NC}"
+        swapoff "${SWAP_FILE}" 2>/dev/null || true
+        rm -f "${SWAP_FILE}"
+    fi
+
+    echo -e "${CYAN}[*]${NC} Creating ${size_gb}G swap file at ${SWAP_FILE}..."
+    if ! fallocate -l "${size_gb}G" "${SWAP_FILE}" 2>/dev/null; then
+        dd if=/dev/zero of="${SWAP_FILE}" bs=1M count="$((size_gb * 1024))" status=progress
+    fi
+    chmod 600 "${SWAP_FILE}"
+    mkswap "${SWAP_FILE}"
+    swapon "${SWAP_FILE}"
+
+    if ! grep -q "^${SWAP_FILE} " /etc/fstab 2>/dev/null; then
+        echo "${SWAP_FILE} none swap sw 0 0" >> /etc/fstab
+    fi
+    echo -e "${GREEN}[✔]${NC} ${size_gb}G swap file enabled and persisted in /etc/fstab."
+}
+
+action_remove_swap() {
+    if [[ ! -f "${SWAP_FILE}" ]]; then
+        echo -e "${YELLOW}[i] No ${SWAP_FILE} exists.${NC}"
+        return 0
+    fi
+    swapoff "${SWAP_FILE}" 2>/dev/null || true
+    sed -i "\|^${SWAP_FILE} |d" /etc/fstab 2>/dev/null || true
+    rm -f "${SWAP_FILE}"
+    echo -e "${GREEN}[✔]${NC} Swap file removed."
+}
+
+# ==============================================================================
+# --- Direct CLI Dispatch (when executed directly rather than sourced) ---
+# ==============================================================================
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+    if [[ "${EUID}" -ne 0 ]]; then
+        echo -e "${RED}[✖] Root privileges required.${NC}"
+        exit 1
+    fi
+    cmd="${1:-}"
+    shift || true
+    case "${cmd}" in
+        update_system)    action_update_system ;;
+        install_packages) action_install_packages ;;
+        ssh_set_port)     action_ssh_set_port "${1:-}" ;;
+        ssh_toggle)       action_ssh_toggle "${1:-}" "${2:-}" ;;
+        enable_bbr)       action_enable_bbr ;;
+        install_fail2ban) action_install_fail2ban ;;
+        enable_ufw)       action_enable_ufw ;;
+        create_swap)      action_create_swap "${1:-2}" ;;
+        remove_swap)      action_remove_swap ;;
+        *)
+            echo "Usage: $0 <update_system|install_packages|ssh_set_port|ssh_toggle|enable_bbr|install_fail2ban|enable_ufw|create_swap|remove_swap>"
+            exit 1
+            ;;
+    esac
+fi
