@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.5] - 2026-12-15
+### Added
+- **Authorized SSH Keys Manager (CLI & Web Panel):** View, add (with format + duplicate validation), and delete SSH public keys in `/root/.ssh/authorized_keys` with an anti-lockout guard preventing removal of the last key when Password Login is disabled.
+- **Change SSH Password in Web Panel:** Added a **Change SSH Password** form to `Essentials → SSH Settings` using stdin `chpasswd` safely.
+
 ## [v1.4] - 2026-12-15
 ### Added
 - Upgraded anti-lockout UFW (`core/actions.sh`) to automatically allow active **BlueFalcon Server OpenVPN** and **BlueFalcon Server WireGuard** ports alongside SSH and Web Panel before enabling UFW.

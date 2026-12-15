@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Standalone CLI (bf-essentials)
-# Version: v1.4
+# Version: v1.5
 # Install Path: /opt/bluefalcon/essentials
 # Global Shortcut: bf-essentials
 # ==============================================================================
@@ -19,7 +19,7 @@ source "${SCRIPT_DIR}/core/actions.sh"
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     ESS_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    ESS_VERSION="v1.4"
+    ESS_VERSION="v1.5"
 fi
 readonly ESS_VERSION
 
@@ -119,14 +119,78 @@ menu_packages() {
     done
 }
 
+# --- Sub-Menu: Authorized SSH Keys ---
+menu_ssh_keys() {
+    while true; do
+        clear
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo -e "${BOLD_BLUE}               Authorized SSH Keys                ${NC}"
+        echo -e "${BOLD_BLUE}==================================================${NC}"
+        echo ""
+        local count=0
+        if [[ -f "${AUTH_KEYS_FILE}" ]]; then
+            local line ktype kblob kcomment preview
+            while IFS= read -r line; do
+                [[ -z "${line// }" || "${line}" == \#* ]] && continue
+                ((count++))
+                read -r ktype kblob kcomment <<< "${line}"
+                if (( ${#kblob} > 24 )); then
+                    preview="${kblob:0:12}...${kblob: -10}"
+                else
+                    preview="${kblob}"
+                fi
+                echo -e "  ${CYAN}${count}.${NC} ${BOLD}${ktype}${NC}  ${preview}  ${YELLOW}${kcomment:-no-label}${NC}"
+            done < "${AUTH_KEYS_FILE}"
+        fi
+        if (( count == 0 )); then
+            echo -e "  No SSH keys found in ${AUTH_KEYS_FILE}."
+        fi
+        echo ""
+        echo -e "  ${CYAN}1.${NC} Add SSH Public Key"
+        echo -e "  ${CYAN}2.${NC} Delete SSH Key"
+        echo -e "  ${CYAN}0.${NC} Back"
+        echo ""
+
+        local kc=""
+        read_tty "Select option [0-2]: " kc
+        case "${kc}" in
+            1)
+                echo ""
+                local pubkey=""
+                read_tty "Paste SSH Public Key (0 to cancel): " pubkey
+                if [[ -n "${pubkey}" && "${pubkey}" != "0" ]]; then
+                    echo ""
+                    action_add_ssh_key "${pubkey}"
+                    pause_prompt
+                fi
+                ;;
+            2)
+                echo ""
+                local del_idx=""
+                read_tty "Enter Key # to delete (0 to cancel): " del_idx
+                if [[ -n "${del_idx}" && "${del_idx}" != "0" ]]; then
+                    echo ""
+                    action_delete_ssh_key "${del_idx}"
+                    pause_prompt
+                fi
+                ;;
+            0|"") return 0 ;;
+            *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
+        esac
+    done
+}
+
 # --- Sub-Menu: SSH Settings ---
 menu_ssh() {
     while true; do
         clear
-        local port pw_raw key_raw
+        local port pw_raw key_raw key_count=0
         port="$(get_ssh_value "port" "22")"
         pw_raw="$(get_ssh_value "passwordauthentication" "unknown")"
         key_raw="$(get_ssh_value "pubkeyauthentication" "unknown")"
+        if [[ -f "${AUTH_KEYS_FILE}" ]]; then
+            key_count="$(grep -cvE '^[[:space:]]*(#|$)' "${AUTH_KEYS_FILE}" 2>/dev/null || echo '0')"
+        fi
 
         echo -e "${BOLD_BLUE}==================================================${NC}"
         echo -e "${BOLD_BLUE}                   SSH Settings                   ${NC}"
@@ -134,17 +198,18 @@ menu_ssh() {
         echo ""
         echo -e "  Port           : ${BOLD}${port}${NC}"
         echo -e "  Password Login : $(fmt_badge "${pw_raw}")"
-        echo -e "  SSH Key Login  : $(fmt_badge "${key_raw}")"
+        echo -e "  SSH Key Login  : $(fmt_badge "${key_raw}") (${key_count} keys)"
         echo ""
         echo -e "  ${CYAN}1.${NC} Change Password"
         echo -e "  ${CYAN}2.${NC} Change SSH Port"
         echo -e "  ${CYAN}3.${NC} Toggle Password Login"
         echo -e "  ${CYAN}4.${NC} Toggle SSH Key Login"
+        echo -e "  ${CYAN}5.${NC} Manage SSH Keys"
         echo -e "  ${CYAN}0.${NC} Back"
         echo ""
 
         local c=""
-        read_tty "Select option [0-4]: " c
+        read_tty "Select option [0-5]: " c
         case "${c}" in
             1)
                 clear
@@ -199,6 +264,7 @@ menu_ssh() {
                 action_ssh_toggle "PubkeyAuthentication" "${next_key}"
                 pause_prompt
                 ;;
+            5) menu_ssh_keys ;;
             0|"") return 0 ;;
             *) echo -e "\n${RED}[✖] Invalid option.${NC}"; sleep 1 ;;
         esac

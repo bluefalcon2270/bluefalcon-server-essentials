@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.4
+# Version: v1.5
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
 set -uo pipefail
 
 readonly SSH_CONFIG="/etc/ssh/sshd_config"
+readonly AUTH_KEYS_FILE="/root/.ssh/authorized_keys"
 readonly BBR_SYSCTL_FILE="/etc/sysctl.d/99-bluefalcon-bbr.conf"
 readonly F2B_JAIL_FILE="/etc/fail2ban/jail.d/bluefalcon-sshd.local"
 readonly SWAP_FILE="/swapfile"
@@ -260,6 +261,66 @@ action_ssh_toggle() {
             ;;
     esac
     _update_ssh_directive "${key}" "${value,,}"
+}
+
+action_add_ssh_key() {
+    local raw_key="${1:-}"
+    raw_key="$(printf '%s' "${raw_key}" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+    if [[ ! "${raw_key}" =~ ^(ssh-ed25519|ssh-rsa|ecdsa-sha2-nistp256|ecdsa-sha2-nistp384|ecdsa-sha2-nistp521|sk-ssh-ed25519@openssh\.com|sk-ecdsa-sha2-nistp256@openssh\.com)[[:space:]]+[A-Za-z0-9+/=]+([[:space:]].*)?$ ]]; then
+        echo -e "${RED}[✖] Invalid SSH public key format. Must start with ssh-ed25519, ssh-rsa, or ecdsa-sha2-*.${NC}"
+        return 1
+    fi
+    mkdir -p "$(dirname "${AUTH_KEYS_FILE}")"
+    chmod 700 "$(dirname "${AUTH_KEYS_FILE}")"
+    touch "${AUTH_KEYS_FILE}"
+    chmod 600 "${AUTH_KEYS_FILE}"
+    if grep -Fxq "${raw_key}" "${AUTH_KEYS_FILE}" 2>/dev/null; then
+        echo -e "${YELLOW}[!] This SSH public key is already authorized.${NC}"
+        return 1
+    fi
+    printf '%s\n' "${raw_key}" >> "${AUTH_KEYS_FILE}"
+    echo -e "${GREEN}[✔]${NC} SSH public key added to ${AUTH_KEYS_FILE}."
+}
+
+action_delete_ssh_key() {
+    local idx="${1:-}"
+    if [[ ! "${idx}" =~ ^[0-9]+$ ]] || (( idx < 1 )); then
+        echo -e "${RED}[✖] Invalid key number.${NC}"
+        return 1
+    fi
+    if [[ ! -f "${AUTH_KEYS_FILE}" ]]; then
+        echo -e "${RED}[✖] No authorized_keys file found.${NC}"
+        return 1
+    fi
+    local -a keys=()
+    local line
+    while IFS= read -r line; do
+        [[ -z "${line// }" || "${line}" == \#* ]] && continue
+        keys+=("${line}")
+    done < "${AUTH_KEYS_FILE}"
+
+    if (( idx > ${#keys[@]} )); then
+        echo -e "${RED}[✖] Key #${idx} not found.${NC}"
+        return 1
+    fi
+    local pw_auth
+    pw_auth="$(get_ssh_value "passwordauthentication" "yes")"
+    if [[ "${pw_auth,,}" == "no" && ${#keys[@]} -le 1 ]]; then
+        echo -e "${RED}[✖] Cannot remove the last SSH key while Password Login is disabled (anti-lockout).${NC}"
+        return 1
+    fi
+
+    local tmp_file
+    tmp_file="$(mktemp)"
+    local i
+    for (( i = 0; i < ${#keys[@]}; i++ )); do
+        if (( i + 1 != idx )); then
+            printf '%s\n' "${keys[$i]}" >> "${tmp_file}"
+        fi
+    done
+    mv "${tmp_file}" "${AUTH_KEYS_FILE}"
+    chmod 600 "${AUTH_KEYS_FILE}"
+    echo -e "${GREEN}[✔]${NC} SSH key #${idx} removed."
 }
 
 # ==============================================================================
