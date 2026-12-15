@@ -138,7 +138,7 @@
                     <h3 class="text-base font-bold text-gray-100">UFW Firewall</h3>
                     <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.ufw == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.ufw | upper }}</span>
                 </div>
-                <p class="text-sm text-gray-400 mt-2">Enables UFW with deny-incoming defaults while safely allowing your current SSH and Web Panel ports first.</p>
+                <p class="text-sm text-gray-400 mt-2">Enables UFW with deny-incoming defaults while safely allowing your active SSH, Web Panel, OpenVPN &amp; WireGuard ports first.</p>
             </div>
             <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Configuring UFW Firewall')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Enable Anti-Lockout UFW</button>
         </div>

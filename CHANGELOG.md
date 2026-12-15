@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.4] - 2026-12-15
+### Added
+- Upgraded anti-lockout UFW (`core/actions.sh`) to automatically allow active **BlueFalcon Server OpenVPN** and **BlueFalcon Server WireGuard** ports alongside SSH and Web Panel before enabling UFW.
+- Added TCP port-conflict checking (`check_tcp_port_conflict`) when changing the SSH port so it cannot collide with BlueFalcon Web Panel, OpenVPN TCP, or other listening services.
+
 ## [v1.3] - 2026-12-15
 ### Changed
 - Redesigned `install.sh` with the unified 50-char intro card, automatic GitHub version comparison (skips update screen when already on the latest version), and automatic launch into `bf-essentials` without a second launch prompt.

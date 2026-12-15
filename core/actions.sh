@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.1
+# Version: v1.4
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -191,12 +191,47 @@ _update_ssh_directive() {
     fi
 }
 
+check_tcp_port_conflict() {
+    local port="$1"
+    local cur_ssh
+    cur_ssh="$(get_ssh_value "port" "22")"
+    [[ "${port}" == "${cur_ssh}" ]] && return 0
+
+    if [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+        local panel_port
+        panel_port="$(cd /opt/bluefalcon/panel && /opt/bluefalcon/panel/.venv/bin/python -m app.cli_helper get-port 2>/dev/null || true)"
+        if [[ "${panel_port}" == "${port}" ]]; then
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by BlueFalcon Web Panel.${NC}"
+            return 1
+        fi
+    fi
+
+    if [[ -f "/opt/bluefalcon/openvpn/data/openvpn.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local ovpn_match
+        ovpn_match="$(cd /opt/bluefalcon/openvpn && python3 -c "from core.db import get_settings; s=get_settings(); print('1' if s.get('is_installed')==1 and str(s.get('protocol','')).lower()=='tcp' and str(s.get('port',''))=='${port}' else '0')" 2>/dev/null || echo '0')"
+        if [[ "${ovpn_match}" == "1" ]]; then
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by BlueFalcon Server OpenVPN.${NC}"
+            return 1
+        fi
+    fi
+
+    if command -v ss >/dev/null 2>&1; then
+        if ss -tlnH 2>/dev/null | awk '{print $4}' | grep -qE ":${port}$"; then
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by another running service.${NC}"
+            return 1
+        fi
+    fi
+    return 0
+}
+
 action_ssh_set_port() {
     local new_port="${1:-}"
     if [[ ! "${new_port}" =~ ^[0-9]+$ ]] || (( new_port < 1 || new_port > 65535 )); then
         echo -e "${RED}[✖] Invalid SSH port: ${new_port} (must be 1-65535).${NC}"
         return 1
     fi
+
+    check_tcp_port_conflict "${new_port}" || return 1
 
     # Anti-lockout: open the new SSH port in UFW BEFORE restarting sshd
     if command -v ufw >/dev/null 2>&1; then
@@ -285,13 +320,33 @@ action_enable_ufw() {
     ufw allow "${ssh_port}/tcp" comment "SSH (BlueFalcon anti-lockout)"
     echo -e "${GREEN}[✔]${NC} Allowed SSH port ${ssh_port}/tcp."
 
-    # Also allow active BlueFalcon Server Panel port if installed
+    # Also allow active BlueFalcon Web Panel port if installed
     if [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
         local panel_port
         panel_port="$(cd /opt/bluefalcon/panel && /opt/bluefalcon/panel/.venv/bin/python -m app.cli_helper get-port 2>/dev/null || true)"
         if [[ "${panel_port}" =~ ^[0-9]+$ ]]; then
             ufw allow "${panel_port}/tcp" comment "BlueFalcon Web Panel"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon Web Panel port ${panel_port}/tcp."
+        fi
+    fi
+
+    # Also allow active BlueFalcon Server OpenVPN port if installed
+    if [[ -f "/opt/bluefalcon/openvpn/data/openvpn.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local ovpn_rule
+        ovpn_rule="$(cd /opt/bluefalcon/openvpn && python3 -c "from core.db import get_settings; s=get_settings(); print(f\"{s['port']}/{s['protocol']}\" if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
+        if [[ "${ovpn_rule}" =~ ^[0-9]+/(udp|tcp)$ ]]; then
+            ufw allow "${ovpn_rule}" comment "BlueFalcon Server OpenVPN"
+            echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon OpenVPN port ${ovpn_rule}."
+        fi
+    fi
+
+    # Also allow active BlueFalcon Server WireGuard port if installed
+    if [[ -f "/opt/bluefalcon/wireguard/data/wireguard.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local wg_port
+        wg_port="$(cd /opt/bluefalcon/wireguard && python3 -c "from core.db import get_settings; s=get_settings(); print(s['port'] if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
+        if [[ "${wg_port}" =~ ^[0-9]+$ ]]; then
+            ufw allow "${wg_port}/udp" comment "BlueFalcon Server WireGuard"
+            echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon WireGuard port ${wg_port}/udp."
         fi
     fi
 
