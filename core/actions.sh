@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.5
+# Version: v1.6
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -216,6 +216,15 @@ check_tcp_port_conflict() {
         fi
     fi
 
+    if [[ -f "/etc/x-ui/x-ui.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local xui_match
+        xui_match="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/etc/x-ui/x-ui.db'); p=c.execute(\"SELECT value FROM settings WHERE key='webPort'\").fetchone(); i=c.execute('SELECT remark FROM inbounds WHERE enable=1 AND port=?',(int(sys.argv[1]),)).fetchone(); print('1' if ((p and str(p[0])==sys.argv[1]) or i) else '0')" "${port}" 2>/dev/null || echo '0')"
+        if [[ "${xui_match}" == "1" ]]; then
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by 3X-UI (Server Xray).${NC}"
+            return 1
+        fi
+    fi
+
     if command -v ss >/dev/null 2>&1; then
         if ss -tlnH 2>/dev/null | awk '{print $4}' | grep -qE ":${port}$"; then
             echo -e "${RED}[✖] Port ${port}/tcp is already in use by another running service.${NC}"
@@ -409,6 +418,22 @@ action_enable_ufw() {
             ufw allow "${wg_port}/udp" comment "BlueFalcon Server WireGuard"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon WireGuard port ${wg_port}/udp."
         fi
+    fi
+
+    # Also allow active BlueFalcon Server Xray (3X-UI panel + active inbounds) if installed
+    if [[ -f "/etc/x-ui/x-ui.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local xui_ports="" xrule=""
+        if [[ -f "/opt/bluefalcon/xray/core/xui_db.py" ]]; then
+            xui_ports="$(cd /opt/bluefalcon/xray && python3 -m core.xui_db ports 2>/dev/null || true)"
+        else
+            xui_ports="$(python3 -c "import sqlite3,json; c=sqlite3.connect('/etc/x-ui/x-ui.db'); p=c.execute(\"SELECT value FROM settings WHERE key='webPort'\").fetchone(); print(f'{p[0]}/tcp') if p and str(p[0]).isdigit() else None; [print(f'{r[1]}/udp' if str(r[0]).lower() in ('hysteria','hysteria2','wireguard') else f'{r[1]}/tcp') for r in c.execute('SELECT protocol,port FROM inbounds WHERE enable=1').fetchall() if r[1]]" 2>/dev/null || true)"
+        fi
+        while IFS= read -r xrule; do
+            if [[ "${xrule}" =~ ^[0-9]+/(tcp|udp)$ ]]; then
+                ufw allow "${xrule}" comment "BlueFalcon Server Xray (3X-UI)"
+                echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon Xray / 3X-UI port ${xrule}."
+            fi
+        done <<< "${xui_ports}"
     fi
 
     ufw --force enable
