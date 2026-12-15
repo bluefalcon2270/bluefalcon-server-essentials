@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Uninstaller
-# Version: v1.1
+# Version: v1.2
 # ==============================================================================
 
 set -uo pipefail
@@ -49,7 +49,7 @@ fi
 rm -f "${BIN_CMD}"
 rm -rf "${INSTALL_DIR}"
 
-if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
+if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
     systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
 fi
 

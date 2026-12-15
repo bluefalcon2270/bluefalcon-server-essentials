@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.2] - 2026-12-15
+### Fixed
+- Guarded `systemctl restart bluefalcon-panel` in `install.sh` and `uninstall.sh` with `BF_FROM_PANEL != 1` so installing or uninstalling from the Web Panel `+ Add Module` store completes cleanly with exit code `0` instead of receiving `SIGTERM` mid-script.
+
 ## [v1.1] - 2026-12-15
 ### Added
 - Built shared core engine (`core/actions.sh`) covering system updates, essential utilities & Docker Engine + Compose, anti-lockout SSH hardening, Kernel BBR, Fail2Ban, anti-lockout UFW, and persistent Swap management.

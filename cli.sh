@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Standalone CLI (bf-essentials)
-# Version: v1.1
+# Version: v1.2
 # Install Path: /opt/bluefalcon/essentials
 # Global Shortcut: bf-essentials
 # ==============================================================================
@@ -19,7 +19,7 @@ source "${SCRIPT_DIR}/core/actions.sh"
 if [[ -f "${SCRIPT_DIR}/VERSION" ]]; then
     ESS_VERSION="$(tr -d '[:space:]' < "${SCRIPT_DIR}/VERSION")"
 else
-    ESS_VERSION="v1.1"
+    ESS_VERSION="v1.2"
 fi
 readonly ESS_VERSION
 readonly DIM='\033[2m'

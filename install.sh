@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Installer
-# Version: v1.1
+# Version: v1.2
 # Install Path: /opt/bluefalcon/essentials
 # Global Shortcut: bf-essentials
 # ==============================================================================
@@ -12,7 +12,7 @@ readonly ESS_REPO="https://github.com/bluefalcon2270/bluefalcon-server-essential
 readonly INSTALL_DIR="/opt/bluefalcon/essentials"
 readonly BIN_CMD="/usr/local/bin/bf-essentials"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.1"
+readonly FALLBACK_VERSION="v1.2"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
@@ -88,8 +88,8 @@ configure_shortcuts_and_panel() {
     chmod +x "${INSTALL_DIR}/install.sh" "${INSTALL_DIR}/cli.sh" "${INSTALL_DIR}/uninstall.sh" "${INSTALL_DIR}/core/actions.sh"
     ln -sf "${INSTALL_DIR}/cli.sh" "${BIN_CMD}"
 
-    # Rule 9: Reload unified Web Panel if running so the Essentials tab appears automatically
-    if command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
+    # Rule 9: Reload unified Web Panel when installed from CLI (Panel Core handles its own reload when BF_FROM_PANEL=1)
+    if [[ "${BF_FROM_PANEL:-0}" != "1" ]] && command -v systemctl >/dev/null 2>&1 && systemctl is-active --quiet "${PANEL_SERVICE}" 2>/dev/null; then
         echo -e "${CYAN}[*]${NC} Active BlueFalcon Web Panel detected — reloading to mount Essentials tab..."
         systemctl restart "${PANEL_SERVICE}" 2>/dev/null || true
     fi
