@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.6
+# Version: v1.7
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -417,6 +417,16 @@ action_enable_ufw() {
         if [[ "${wg_port}" =~ ^[0-9]+$ ]]; then
             ufw allow "${wg_port}/udp" comment "BlueFalcon Server WireGuard"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon WireGuard port ${wg_port}/udp."
+        fi
+    fi
+
+    # Also allow active BlueFalcon Server AmneziaWG port if installed
+    if [[ -f "/opt/bluefalcon/amneziawg/data/amneziawg.db" ]] && command -v python3 >/dev/null 2>&1; then
+        local awg_port
+        awg_port="$(cd /opt/bluefalcon/amneziawg && python3 -c "from core.db import get_settings; s=get_settings(); print(s['port'] if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
+        if [[ "${awg_port}" =~ ^[0-9]+$ ]]; then
+            ufw allow "${awg_port}/udp" comment "BlueFalcon Server AmneziaWG"
+            echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon AmneziaWG port ${awg_port}/udp."
         fi
     fi
 

@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.7] - 2026-12-16
+### Added
+- **AmneziaWG Anti-Lockout UFW Guard (`core/actions.sh`):** Automatically allows the active BlueFalcon Server AmneziaWG UDP port before enabling UFW.
+
 ## [v1.6] - 2026-12-15
 ### Added
 - **3X-UI / Server Xray Anti-Lockout UFW & SSH Port Guard (`core/actions.sh`):** Automatically allows the active 3X-UI panel port and all enabled TCP/UDP inbound ports (Reality, Hysteria2, etc.) before enabling UFW, and blocks changing the SSH port to any active 3X-UI TCP port.
