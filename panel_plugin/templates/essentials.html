@@ -172,6 +172,12 @@
         letter-spacing: 0.05em;
         opacity: 0.85;
     }
+    @media (max-width: 479px) {
+        .ess-stat-pair { gap: 5px; flex-wrap: nowrap; }
+        .ess-stat-pill { height: 26px; padding: 0 7px; gap: 4px; font-size: 10px; }
+        .ess-stat-lbl { font-size: 9.5px; letter-spacing: 0.02em; }
+        .ess-stat-num { font-size: 11.5px; }
+    }
     @media (max-width: 639px) {
         .ess-pkg-table { table-layout: fixed; width: 100%; }
         .ess-pkg-table th,
@@ -222,14 +228,14 @@
     {% set installed_cnt = packages | selectattr('installed') | list | length %}
     {% set missing_cnt = (packages | length) - installed_cnt %}
     <div class="material-card p-5 space-y-4">
-        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3">
-            <div class="flex items-center gap-2">
-                <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
+        <div class="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[1fr_auto_1fr] items-center gap-x-2 gap-y-2.5 md:gap-3">
+            <div class="flex items-center gap-1.5 sm:gap-2 min-w-0">
+                <h2 class="text-sm sm:text-base font-bold text-gray-100 truncate">System &amp; Packages</h2>
                 {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
             </div>
 
-            <!-- Centered Static Status Counters (Installed & Missing) -->
-            <div class="ess-stat-pair justify-self-center" aria-label="Package summary">
+            <!-- Static Status Counters (Right on same row on phone; centered on desktop) -->
+            <div class="ess-stat-pair justify-self-end md:justify-self-center shrink-0" aria-label="Package summary">
                 <span class="ess-stat-pill is-inst">
                     <span class="bf-pulse-dot is-live"></span>
                     <span class="ess-stat-lbl">Installed</span>
@@ -242,7 +248,7 @@
                 </span>
             </div>
 
-            <div class="bf-action-bar is-compact md:justify-self-end">
+            <div class="bf-action-bar is-compact col-span-2 md:col-span-1 md:justify-self-end">
                 <div class="bf-bar-sec-wrap">
                     <button type="button" class="bf-bar-more-btn" aria-expanded="false" aria-label="Selection actions" title="Selection actions">
                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
