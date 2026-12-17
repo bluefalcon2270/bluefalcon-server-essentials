@@ -261,9 +261,27 @@ def _delete_ssh_key(auth_file: Path, index: int, ssh_state: dict[str, str]) -> t
 def create_blueprint(app: Flask) -> Blueprint:
     bf_ext = app.extensions["bluefalcon"]
     login_required = bf_ext["login_required"]
-    auth_keys_file = Path(
-        app.config.get("BF_ESS_AUTH_KEYS_FILE") or "/root/.ssh/authorized_keys"
-    )
+    auth_keys_override = app.config.get("BF_ESS_AUTH_KEYS_FILE")
+    data_dir = Path(app.config.get("BF_ESS_DATA_DIR") or (MODULE_DIR / "data"))
+    ssh_user_file = data_dir / "ssh_user"
+
+    def _get_ssh_username() -> str:
+        if ssh_user_file.is_file():
+            try:
+                val = ssh_user_file.read_text(encoding="utf-8").strip()
+                if VALID_LINUX_USER_RE.match(val):
+                    return val
+            except OSError:
+                pass
+        return "root"
+
+    def _resolve_auth_keys_file() -> Path:
+        if auth_keys_override:
+            return Path(auth_keys_override)
+        u = _get_ssh_username()
+        if u == "root":
+            return Path("/root/.ssh/authorized_keys")
+        return Path(f"/home/{u}/.ssh/authorized_keys")
 
     bp = Blueprint(
         "bf_essentials",
@@ -284,22 +302,24 @@ def create_blueprint(app: Flask) -> Blueprint:
             active_tab=tab,
             packages=_collect_packages(),
             ssh=_collect_ssh_state(),
-            ssh_keys=_list_ssh_keys(auth_keys_file),
+            ssh_username=_get_ssh_username(),
+            ssh_keys=_list_ssh_keys(_resolve_auth_keys_file()),
             hardening=_collect_hardening_state(),
         )
 
     @bp.route("/api/ssh-keys", methods=["GET"])
     @login_required
     def api_ssh_keys():
-        return jsonify({"ok": True, "keys": _list_ssh_keys(auth_keys_file)})
+        return jsonify({"ok": True, "keys": _list_ssh_keys(_resolve_auth_keys_file())})
 
     @bp.route("/api/ssh-keys/add", methods=["POST"])
     @login_required
     def api_ssh_keys_add():
         payload = request.get_json(silent=True) or request.form
         raw_key = str(payload.get("key") or "")
-        ok, msg = _add_ssh_key(auth_keys_file, raw_key)
-        return jsonify({"ok": ok, "message": msg, "keys": _list_ssh_keys(auth_keys_file)}), (
+        kf = _resolve_auth_keys_file()
+        ok, msg = _add_ssh_key(kf, raw_key)
+        return jsonify({"ok": ok, "message": msg, "keys": _list_ssh_keys(kf)}), (
             200 if ok else 400
         )
 
@@ -311,13 +331,14 @@ def create_blueprint(app: Flask) -> Blueprint:
             idx = int(payload.get("index") or 0)
         except (ValueError, TypeError):
             return jsonify({"ok": False, "error": "Invalid key index."}), 400
-        ok, msg, code = _delete_ssh_key(auth_keys_file, idx, _collect_ssh_state())
+        kf = _resolve_auth_keys_file()
+        ok, msg, code = _delete_ssh_key(kf, idx, _collect_ssh_state())
         return jsonify(
             {
                 "ok": ok,
                 "message": msg if ok else None,
                 "error": None if ok else msg,
-                "keys": _list_ssh_keys(auth_keys_file),
+                "keys": _list_ssh_keys(kf),
             }
         ), code
 
@@ -457,6 +478,24 @@ def create_blueprint(app: Flask) -> Blueprint:
                 f"Create {size}GB Swap",
                 ["bash", str(ACTIONS_SCRIPT), "create_swap", size],
                 "create_swap",
+            )
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "ssh_set_access":
+            port_raw = str(payload.get("ssh_port") or "").strip()
+            username = str(payload.get("ssh_username") or "root").strip()
+            try:
+                port = int(port_raw)
+                if not (1 <= port <= 65535):
+                    raise ValueError
+            except ValueError:
+                return jsonify({"ok": False, "error": "SSH port must be 1–65535."}), 400
+            if not VALID_LINUX_USER_RE.match(username):
+                return jsonify({"ok": False, "error": "Invalid Linux username (lowercase letters, digits, '-' or '_')."}), 400
+            ok, msg = _start(
+                f"Update SSH Access ({username} :{port})",
+                ["bash", str(ACTIONS_SCRIPT), "ssh_set_access", str(port), username],
+                "ssh_set_access",
             )
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 

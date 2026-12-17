@@ -1,5 +1,10 @@
 # Changelog
 
+## [v1.11] - 2026-12-17
+### Changed
+- **Single-Row `SSH Access` with Dual Apply (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Moved `Apply` to the far right (`SSH Port | SSH Username | Apply`) and updated it to save both the SSH port and the active SSH username cleanly (creating the Linux sudo user and syncing authorized keys if needed).
+- **Balanced `Hardening & Tuning` Grid (`essentials.html`):** Placed `Kernel BBR`, `Fail2Ban`, and `UFW Firewall` in an equal-height 3-column top row with `Swap File` spanning full-width underneath as a sleek horizontal slider card with zero dead space.
+
 ## [v1.10] - 2026-12-17
 ### Added
 - **Unified `System & Packages` Table with Smart Auto-Update (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Locked in the clean Table List layout under `System & Packages`, integrated `Update Package Lists` (`apt-get update`) and `Upgrade System Packages` (`apt-get upgrade`) as selectable rows at the top, and added Snappy-Driver–style auto-checking of `Update Package Lists` whenever any package or upgrade is selected (manually uncheckable anytime).

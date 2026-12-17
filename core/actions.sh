@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.10
+# Version: v1.11
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -328,6 +328,54 @@ action_ssh_set_port() {
     fi
 
     _update_ssh_directive "Port" "${new_port}"
+}
+
+action_ssh_set_access() {
+    local new_port="${1:-}"
+    local new_user="${2:-root}"
+
+    if [[ ! "${new_port}" =~ ^[0-9]+$ ]] || (( new_port < 1 || new_port > 65535 )); then
+        echo -e "${RED}[✖] Invalid SSH port: ${new_port} (must be 1-65535).${NC}"
+        return 1
+    fi
+    if [[ ! "${new_user}" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]]; then
+        echo -e "${RED}[✖] Invalid Linux username: ${new_user}.${NC}"
+        return 1
+    fi
+
+    # Ensure target Linux user exists (for non-root usernames) and sync root's SSH keys safely
+    if [[ "${new_user}" != "root" ]]; then
+        if ! id -u "${new_user}" >/dev/null 2>&1; then
+            echo -e "${CYAN}[*]${NC} Creating Linux sudo user '${new_user}'..."
+            useradd -m -s /bin/bash "${new_user}"
+            usermod -aG sudo "${new_user}" 2>/dev/null || true
+            echo -e "${GREEN}[✔]${NC} User '${new_user}' created and added to sudo group."
+        else
+            echo -e "${GREEN}[✔]${NC} Linux user '${new_user}' already exists."
+        fi
+        local user_home
+        user_home="$(getent passwd "${new_user}" | cut -d: -f6)"
+        if [[ -n "${user_home}" && -f "${AUTH_KEYS_FILE}" && ! -s "${user_home}/.ssh/authorized_keys" ]]; then
+            mkdir -p "${user_home}/.ssh"
+            cp "${AUTH_KEYS_FILE}" "${user_home}/.ssh/authorized_keys"
+            chown -R "${new_user}:${new_user}" "${user_home}/.ssh"
+            chmod 700 "${user_home}/.ssh"
+            chmod 600 "${user_home}/.ssh/authorized_keys"
+            echo -e "${CYAN}[*]${NC} Copied authorized SSH keys to ${user_home}/.ssh/authorized_keys (anti-lockout)."
+        fi
+    fi
+
+    mkdir -p /opt/bluefalcon/essentials/data
+    printf '%s\n' "${new_user}" > /opt/bluefalcon/essentials/data/ssh_user
+    echo -e "${GREEN}[✔]${NC} Active SSH username set to ${BOLD}${new_user}${NC}."
+
+    local cur_port
+    cur_port="$(get_ssh_value "port" "22")"
+    if [[ "${new_port}" != "${cur_port}" ]]; then
+        action_ssh_set_port "${new_port}"
+    else
+        echo -e "${GREEN}[✔]${NC} SSH port remains ${BOLD}${new_port}${NC}."
+    fi
 }
 
 action_ssh_toggle() {
@@ -681,6 +729,7 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         install_packages)    action_install_packages ;;
         install_selected)    action_install_selected "$@" ;;
         ssh_set_port)        action_ssh_set_port "${1:-}" ;;
+        ssh_set_access)      action_ssh_set_access "${1:-}" "${2:-root}" ;;
         ssh_toggle)          action_ssh_toggle "${1:-}" "${2:-}" ;;
         enable_bbr)          action_enable_bbr ;;
         disable_bbr)         action_disable_bbr ;;

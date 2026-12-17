@@ -237,31 +237,29 @@
     <!-- ====================================================================== -->
     {% if active_tab == 'ssh' %}
     <div class="max-w-4xl mx-auto space-y-4">
-        <!-- Card 1: SSH Access (Port + Username) -->
+        <!-- Card 1: SSH Access (Port + Username + Unified Apply on Far Right) -->
         <div class="material-card p-5 space-y-3.5">
             <div class="flex items-center gap-2">
                 <h2 class="text-sm font-bold text-gray-100">SSH Access</h2>
-                {{ info_tip('SSH Access', 'Port and Linux username used to connect to your server over SSH (both Password Login and SSH Key Login use this username). Changing the port automatically opens it in UFW first.') }}
+                {{ info_tip('SSH Access', 'Port and Linux username used for both Password Login and SSH Key Login. Clicking Apply saves both (opening the new port in UFW and creating the user with sudo + keys if needed).') }}
             </div>
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+            <div class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
                     <label for="ssh-port-input" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Port</label>
-                    <div class="flex items-center gap-2">
-                        <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
-                        <div data-ess-act="ssh_set_port" class="shrink-0">
-                            <button type="button" onclick="applySshPort()" class="ess-normal-btn px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[38px]">
-                                Apply
-                            </button>
-                            <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
-                                <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span></span>
-                                <span class="bf-busy-hover"><span>Cancel</span></span>
-                            </button>
-                        </div>
-                    </div>
+                    <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div>
                     <label for="ssh-global-username" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Username</label>
-                    <input id="ssh-global-username" type="text" value="root" placeholder="root" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                    <input id="ssh-global-username" type="text" value="{{ ssh_username or 'root' }}" placeholder="root" class="w-full px-3.5 py-2 rounded-xl text-sm">
+                </div>
+                <div data-ess-act="ssh_set_access,ssh_set_port" class="shrink-0">
+                    <button type="button" onclick="applySshAccess()" class="ess-normal-btn w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
+                        Apply
+                    </button>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span></span>
+                        <span class="bf-busy-hover"><span>Cancel</span></span>
+                    </button>
                 </div>
             </div>
         </div>
@@ -340,10 +338,11 @@
     {% endif %}
 
     <!-- ====================================================================== -->
-    <!-- TAB 3: HARDENING & TUNING (Live Controls + Interactive Swap Slider)    -->
+    <!-- TAB 3: HARDENING & TUNING (Equal 3-Up Row + Full-Width Swap Bar)       -->
     <!-- ====================================================================== -->
     {% if active_tab == 'hardening' %}
-    <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
+    <div class="w-full space-y-4">
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
         <!-- 1. Kernel BBR -->
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
@@ -490,56 +489,60 @@
             {% endif %}
         </div>
 
-        <!-- 4. Swap File (Interactive 1–8 GB Stepped Slider + Active Status Pill) -->
+        <!-- 4. Swap File (Full-Width Horizontal Card — Matches Equal 3-Up Row Above) -->
         {% set initial_swap = hardening.swap_gb if hardening.swap_active and hardening.swap_gb > 0 else 2 %}
+    </div>
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2 min-w-0">
+                <div class="flex items-center gap-2.5 min-w-0">
                     <h3 class="text-sm font-bold text-gray-100 truncate">Swap File</h3>
                     {{ info_tip('Swap Memory', 'Creates extra virtual memory on disk so your server does not crash when RAM gets full. Drag the slider to choose 1–8 GB.') }}
+                    {% if hardening.swap_active %}
+                    <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#81C995]">
+                        <span class="ess-swap-cur-dot"></span>
+                        Current: {{ hardening.swap }}
+                    </span>
+                    {% endif %}
                 </div>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {{ 'bg-[#14331C] text-[#81C995]' if hardening.swap_active else 'bg-[#2C2C2E] text-gray-400' }}">
                     {{ 'Active' if hardening.swap_active else 'Not Active' }}
                 </span>
             </div>
 
-            <!-- Interactive 1–8 GB Slider with Current Indicator -->
-            <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-2.5">
-                <div class="flex items-center justify-between gap-2 text-xs">
-                    <span class="text-gray-400 font-medium">Size: <strong id="swap-slider-val" class="text-gray-100">{{ initial_swap }} GB</strong></span>
-                    {% if hardening.swap_active %}
-                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#81C995]">
-                        <span class="ess-swap-cur-dot"></span>
-                        Current: {{ hardening.swap }}
-                    </span>
-                    {% endif %}
+            <div class="grid grid-cols-1 lg:grid-cols-[1fr_auto] gap-4 items-center">
+                <!-- Interactive 1–8 GB Slider with Current Indicator -->
+                <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl px-4 py-3 space-y-2">
+                    <div class="flex items-center justify-between gap-2 text-xs">
+                        <span class="text-gray-400 font-medium">Selected Size: <strong id="swap-slider-val" class="text-gray-100">{{ initial_swap }} GB</strong></span>
+                        <span class="text-[11px] text-gray-500">1 GB – 8 GB</span>
+                    </div>
+                    <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
+                    <div class="ess-swap-ticks">
+                        {% for gb in range(1, 9) %}
+                        <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" onclick="setSwapSlider({{ gb }})">
+                            <span>{{ gb }}G</span>
+                            {% if hardening.swap_active and gb == hardening.swap_gb %}
+                            <span class="ess-swap-cur-dot" title="Current swap size"></span>
+                            {% endif %}
+                        </span>
+                        {% endfor %}
+                    </div>
                 </div>
-                <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
-                <div class="ess-swap-ticks">
-                    {% for gb in range(1, 9) %}
-                    <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" onclick="setSwapSlider({{ gb }})">
-                        <span>{{ gb }}G</span>
-                        {% if hardening.swap_active and gb == hardening.swap_gb %}
-                        <span class="ess-swap-cur-dot" title="Current swap size"></span>
-                        {% endif %}
-                    </span>
-                    {% endfor %}
-                </div>
-            </div>
 
-            <div data-ess-act="create_swap,remove_swap">
-                <div class="ess-normal-btn flex items-center gap-2">
-                    <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="flex-1 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
-                        {{ 'Resize to ' ~ initial_swap ~ ' GB' if hardening.swap_active else 'Create ' ~ initial_swap ~ ' GB Swap' }}
+                <div data-ess-act="create_swap,remove_swap" class="shrink-0">
+                    <div class="ess-normal-btn flex items-center gap-2">
+                        <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="flex-1 lg:flex-none px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition whitespace-nowrap">
+                            {{ 'Resize to ' ~ initial_swap ~ ' GB' if hardening.swap_active else 'Create ' ~ initial_swap ~ ' GB Swap' }}
+                        </button>
+                        {% if hardening.swap_active %}
+                        <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="px-4 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition whitespace-nowrap">Remove</button>
+                        {% endif %}
+                    </div>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                        <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
                     </button>
-                    {% if hardening.swap_active %}
-                    <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Remove</button>
-                    {% endif %}
                 </div>
-                <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
-                    <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
-                    <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
-                </button>
             </div>
         </div>
     </div>
@@ -707,13 +710,18 @@
         }
     }
 
-    function applySshPort() {
-        const val = document.getElementById('ssh-port-input').value.trim();
-        if (!val || Number(val) < 1 || Number(val) > 65535) {
+    function applySshAccess() {
+        const portVal = (document.getElementById('ssh-port-input')?.value || '').trim();
+        const userVal = (document.getElementById('ssh-global-username')?.value || '').trim() || 'root';
+        if (!portVal || Number(portVal) < 1 || Number(portVal) > 65535) {
             showEssAlert('Enter a valid SSH port between 1 and 65535.', true);
             return;
         }
-        triggerEssentialsAction({ action: 'ssh_set_port', ssh_port: val }, `Updating SSH port to ${val}`);
+        if (!/^[a-z_][a-z0-9_-]{0,31}$/.test(userVal)) {
+            showEssAlert('Username must use lowercase letters, digits, "-" or "_".', true);
+            return;
+        }
+        triggerEssentialsAction({ action: 'ssh_set_access', ssh_port: portVal, ssh_username: userVal }, `Updating SSH access (${userVal} :${portVal})`);
     }
 
     async function submitSshPassword(event) {
