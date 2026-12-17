@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Installer
-# Version: v1.17
+# Version: v1.18
 # Install Path: /opt/bluefalcon/essentials
 # Global Shortcut: bf-essentials
 # ==============================================================================
@@ -13,7 +13,7 @@ readonly ESS_VERSION_URL="https://raw.githubusercontent.com/bluefalcon2270/bluef
 readonly INSTALL_DIR="/opt/bluefalcon/essentials"
 readonly BIN_CMD="/usr/local/bin/bf-essentials"
 readonly PANEL_SERVICE="bluefalcon-panel"
-readonly FALLBACK_VERSION="v1.17"
+readonly FALLBACK_VERSION="v1.18"
 
 readonly GREEN='\033[0;32m'
 readonly RED='\033[0;31m'
