@@ -115,11 +115,20 @@ def test_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     assert add_k.get_json()["keys"][0]["comment"] == "blue@laptop"
     # Duplicate rejected
     assert client.post("/essentials/api/ssh-keys/add", json={"key": sample_key}).status_code == 400
-    # SSH tab renders key and password sections
+    # SSH tab renders 3-card layout (SSH Access, Password Login, SSH Key Login)
     ssh_page = client.get("/essentials/?tab=ssh")
-    assert b"Change SSH Password" in ssh_page.data
-    assert b"Authorized SSH Keys" in ssh_page.data
+    assert b"SSH Access" in ssh_page.data
+    assert b"Password Login" in ssh_page.data
+    assert b"SSH Key Login" in ssh_page.data
     assert b"blue@laptop" in ssh_page.data
+    # System & Packages locks in Table List with Update + Upgrade rows
+    sys_page = client.get("/essentials/?tab=system")
+    assert b"Update Package Lists" in sys_page.data
+    assert b"Upgrade System Packages" in sys_page.data
+    assert b"ess-pkg-layout-select" not in sys_page.data
+    # Hardening renders interactive Swap slider
+    hard_page = client.get("/essentials/?tab=hardening")
+    assert b"swap-size-slider" in hard_page.data
     # Delete key cleanly
     del_k = client.post("/essentials/api/ssh-keys/delete", json={"index": 1})
     assert del_k.status_code == 200

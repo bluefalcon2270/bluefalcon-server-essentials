@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.9
+# Version: v1.10
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -128,14 +128,24 @@ action_install_docker() {
 }
 
 action_install_selected() {
-    echo -e "${BOLD_BLUE}=== Installing Selected Packages ===${NC}"
+    echo -e "${BOLD_BLUE}=== Applying Selected System & Package Tasks ===${NC}"
     export DEBIAN_FRONTEND=noninteractive
     dpkg --configure -a || true
 
+    local want_update=0
+    local want_upgrade=0
     local want_docker=0
     local to_install=()
     local raw_pkg allowed ok
     for raw_pkg in "$@"; do
+        if [[ "${raw_pkg}" == "sys_update" ]]; then
+            want_update=1
+            continue
+        fi
+        if [[ "${raw_pkg}" == "sys_upgrade" ]]; then
+            want_upgrade=1
+            continue
+        fi
         if [[ "${raw_pkg}" == "docker" ]]; then
             want_docker=1
             continue
@@ -158,11 +168,28 @@ action_install_selected() {
         fi
     done
 
+    local did_apt_update=0
+    if (( want_update == 1 )); then
+        echo ""
+        echo -e "${BOLD_BLUE}=== Updating Package Lists ===${NC}"
+        apt-get update -y
+        did_apt_update=1
+    fi
+
+    if (( want_upgrade == 1 )); then
+        echo ""
+        echo -e "${BOLD_BLUE}=== Upgrading System Packages ===${NC}"
+        apt-get upgrade -y -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold"
+    fi
+
     if (( ${#to_install[@]} > 0 )); then
         echo ""
         echo -e "${CYAN}[*]${NC} Installing: ${to_install[*]}"
-        apt-get update -y
-        apt-get install -y "${to_install[@]}"
+        if (( did_apt_update == 0 )); then
+            apt-get install -y "${to_install[@]}" || { apt-get update -y && apt-get install -y "${to_install[@]}"; }
+        else
+            apt-get install -y "${to_install[@]}"
+        fi
     fi
 
     if (( want_docker == 1 )); then
@@ -175,7 +202,7 @@ action_install_selected() {
     fi
 
     echo ""
-    echo -e "${GREEN}[✔] Selected packages installation finished!${NC}"
+    echo -e "${GREEN}[✔] Selected tasks finished!${NC}"
 }
 
 action_install_packages() {
@@ -603,8 +630,8 @@ action_ufw_delete() {
 
 action_create_swap() {
     local size_gb="${1:-2}"
-    if [[ ! "${size_gb}" =~ ^(1|2|4|8)$ ]]; then
-        echo -e "${RED}[✖] Swap size must be 1, 2, 4, or 8 GB.${NC}"
+    if [[ ! "${size_gb}" =~ ^[1-8]$ ]]; then
+        echo -e "${RED}[✖] Swap size must be between 1 and 8 GB.${NC}"
         return 1
     fi
 

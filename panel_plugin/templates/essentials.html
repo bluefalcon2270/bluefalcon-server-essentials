@@ -10,30 +10,6 @@
 {% endmacro %}
 
 <style>
-    .ess-pkg-item {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-        padding: 10px 12px;
-        border-radius: 13px;
-        background: var(--bf-surface-2, #141416);
-        border: 1px solid var(--bf-border, #2C2C2E);
-        cursor: pointer;
-        user-select: none;
-        transition: border-color 0.16s ease, background-color 0.16s ease, transform 0.14s ease;
-    }
-    .ess-pkg-item:hover {
-        border-color: var(--bf-border-strong, rgba(255, 255, 255, 0.22));
-    }
-    .ess-pkg-item.is-selected {
-        border-color: rgba(56, 189, 248, 0.55);
-        background: rgba(56, 189, 248, 0.10);
-    }
-    html[data-mode="light"] .ess-pkg-item.is-selected {
-        border-color: rgba(0, 122, 255, 0.50);
-        background: rgba(0, 122, 255, 0.08);
-    }
     .ess-check {
         width: 17px;
         height: 17px;
@@ -45,21 +21,81 @@
         flex-shrink: 0;
         transition: background-color 0.15s ease, border-color 0.15s ease;
     }
-    .ess-pkg-item.is-selected .ess-check,
     .ess-pkg-row.is-selected .ess-check {
         background: var(--bf-accent, #38BDF8);
         border-color: var(--bf-accent, #38BDF8);
         color: #04131E;
     }
     .ess-check svg { width: 11px; height: 11px; opacity: 0; transition: opacity 0.12s ease; }
-    .ess-pkg-item.is-selected .ess-check svg,
     .ess-pkg-row.is-selected .ess-check svg { opacity: 1; }
     .ess-pkg-row {
         cursor: pointer;
+        user-select: none;
         transition: background-color 0.14s ease;
     }
     .ess-pkg-row.is-selected {
         background: rgba(56, 189, 248, 0.08);
+    }
+    html[data-mode="light"] .ess-pkg-row.is-selected {
+        background: rgba(0, 122, 255, 0.07);
+    }
+
+    /* Custom Swap Size Slider (1–8 GB) */
+    .ess-swap-slider {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        background: var(--bf-surface-3, rgba(255, 255, 255, 0.12));
+        outline: none;
+        cursor: pointer;
+    }
+    .ess-swap-slider::-webkit-slider-thumb {
+        -webkit-appearance: none;
+        appearance: none;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--bf-accent, #38BDF8);
+        border: 2.5px solid var(--bf-bg, #0B0B0D);
+        box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+        cursor: pointer;
+        transition: transform 0.14s ease;
+    }
+    .ess-swap-slider::-webkit-slider-thumb:hover { transform: scale(1.14); }
+    .ess-swap-slider::-moz-range-thumb {
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        background: var(--bf-accent, #38BDF8);
+        border: 2.5px solid var(--bf-bg, #0B0B0D);
+        box-shadow: 0 2px 10px rgba(56, 189, 248, 0.45);
+        cursor: pointer;
+    }
+    .ess-swap-ticks {
+        display: grid;
+        grid-template-columns: repeat(8, 1fr);
+        margin-top: 6px;
+        font-size: 11px;
+        font-weight: 600;
+        color: var(--bf-text-dim, #71717A);
+    }
+    .ess-swap-tick {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 2px;
+        cursor: pointer;
+        transition: color 0.14s ease;
+    }
+    .ess-swap-tick:hover { color: var(--bf-text, #F5F5F7); }
+    .ess-swap-tick.is-picked { color: var(--bf-accent, #38BDF8); font-weight: 700; }
+    .ess-swap-cur-dot {
+        width: 5px;
+        height: 5px;
+        border-radius: 999px;
+        background: #81C995;
     }
 </style>
 
@@ -67,7 +103,7 @@
     <!-- Sub-Navigation Tabs (3 Clean Tabs) -->
     <div class="flex flex-wrap items-center justify-center gap-2 border-b border-[#2C2C2E] pb-3">
         {% set tabs = [
-            ('system', 'Updates & Packages'),
+            ('system', 'System & Packages'),
             ('ssh', 'SSH Settings'),
             ('hardening', 'Hardening & Tuning')
         ] %}
@@ -81,255 +117,139 @@
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
 
     <!-- ====================================================================== -->
-    <!-- TAB 1: COMBINED UPDATES & PACKAGES (With 4 Previewable Layouts)        -->
+    <!-- TAB 1: SYSTEM & PACKAGES (Locked-In Clean Table + Smart Auto-Update)   -->
     <!-- ====================================================================== -->
     {% if active_tab == 'system' %}
-    <div class="w-full space-y-4">
-        <!-- Preview Layout Picker Bar (Temporary so you can test and pick your favorite) -->
+    {% set installed_cnt = packages | selectattr('installed') | list | length %}
+    {% set missing_cnt = (packages | length) - installed_cnt %}
+    <div class="material-card p-5 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="bf-meta-strip">
-                {% set installed_cnt = packages | selectattr('installed') | list | length %}
-                {% set missing_cnt = (packages | length) - installed_cnt %}
-                <span class="bf-meta-chip is-ok">
-                    <span class="bf-meta-dot bg-[#81C995]"></span>
-                    <span class="bf-meta-k">Installed</span>
-                    <span class="bf-meta-v">{{ installed_cnt }}</span>
-                </span>
-                <span class="bf-meta-chip {{ 'is-off' if missing_cnt > 0 else '' }}">
-                    <span class="bf-meta-k">Missing</span>
-                    <span class="bf-meta-v">{{ missing_cnt }}</span>
-                </span>
-            </div>
-            <div class="flex items-center gap-2">
-                <span class="text-[11px] font-semibold text-gray-500">Preview Layout:</span>
-                <select id="ess-pkg-layout-select" onchange="setEssPkgLayout(this.value)" class="px-3 py-1.5 rounded-xl text-xs font-semibold">
-                    <option value="grid">Layout 1 · Selectable Card Grid</option>
-                    <option value="grouped">Layout 2 · Categorized Groups</option>
-                    <option value="table">Layout 3 · Clean Table List</option>
-                    <option value="split">Layout 4 · Split System + Checklist</option>
-                </select>
-            </div>
-        </div>
-
-        <!-- System Update Bar (Shown on Layouts 1, 2, 3; Layout 4 embeds it in the left hero) -->
-        <div id="ess-top-update-card" class="material-card p-5 flex flex-wrap items-center justify-between gap-4">
-            <div class="flex items-center gap-2.5">
-                <div class="w-9 h-9 rounded-xl bg-[#1A2B4C] border border-[#2A3B6C] text-[#A8C7FA] flex items-center justify-center shrink-0">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
-                </div>
-                <div>
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-sm sm:text-base font-bold text-gray-100">System Update &amp; Upgrade</h2>
-                        {{ info_tip('System Update', 'Safely downloads and installs the latest Linux security patches and package updates without overwriting your configs.') }}
-                    </div>
-                </div>
-            </div>
-            <div data-ess-act="update_system">
-                <button type="button" onclick="triggerEssentialsAction({ action: 'update_system' }, 'Updating system')" class="ess-normal-btn px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs sm:text-sm transition">
-                    Run System Update
-                </button>
-                <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
-                    <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
-                    <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
-                </button>
-            </div>
-        </div>
-
-        <!-- Shared Selection Action Bar -->
-        <div id="ess-pkg-toolbar" class="material-card p-5 space-y-4">
-            <div class="flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2.5">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm sm:text-base font-bold text-gray-100">Packages &amp; Docker</h2>
-                    {{ info_tip('Packages & Docker', 'Click any package to select or deselect it. Hover or tap any info icon to see what a package does. Green dot = already installed.') }}
+                    <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
+                    {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
                 </div>
-                <div class="flex flex-wrap items-center gap-2">
-                    <button type="button" onclick="essSelectMode('missing')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Missing</button>
-                    <button type="button" onclick="essSelectMode('all')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select All</button>
-                    <button type="button" onclick="essSelectMode('none')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
-                    <div data-ess-act="install_selected">
-                        <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
-                            Install Selected (<span class="ess-sel-count">0</span>)
-                        </button>
-                        <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
-                            <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Installing…</span><span class="bf-busy-touch-x">· ✕</span></span>
-                            <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
-                        </button>
-                    </div>
+                <div class="bf-meta-strip">
+                    <span class="bf-meta-chip is-ok">
+                        <span class="bf-meta-dot bg-[#81C995]"></span>
+                        <span class="bf-meta-k">Installed</span>
+                        <span class="bf-meta-v">{{ installed_cnt }}</span>
+                    </span>
+                    <span class="bf-meta-chip {{ 'is-off' if missing_cnt > 0 else '' }}">
+                        <span class="bf-meta-k">Missing</span>
+                        <span class="bf-meta-v">{{ missing_cnt }}</span>
+                    </span>
                 </div>
             </div>
 
-            <!-- LAYOUT 1: Selectable Card Grid -->
-            <div id="ess-layout-grid" class="ess-pkg-layout grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6 gap-2.5">
-                {% for pkg in packages %}
-                <div class="ess-pkg-item" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
-                    <div class="flex items-center gap-2 min-w-0">
-                        <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-                        <span class="w-2 h-2 rounded-full shrink-0 {{ 'bg-[#81C995]' if pkg.installed else 'bg-[#F28B82]' }}"></span>
-                        <span class="text-xs font-semibold truncate {{ 'text-gray-100' if pkg.installed else 'text-[#F28B82]' }}">{{ pkg.name }}</span>
-                    </div>
-                    <span onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
+            <div class="flex flex-wrap items-center gap-2">
+                <button type="button" onclick="essSelectMode('missing')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Missing</button>
+                <button type="button" onclick="essSelectMode('all')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select All</button>
+                <button type="button" onclick="essSelectMode('none')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
+                <div data-ess-act="install_selected,update_system">
+                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
+                        Apply Selected (<span class="ess-sel-count">0</span>)
+                    </button>
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
+                        <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span><span class="bf-busy-touch-x">· ✕</span></span>
+                        <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
+                    </button>
                 </div>
-                {% endfor %}
-            </div>
-
-            <!-- LAYOUT 2: Categorized Groups -->
-            <div id="ess-layout-grouped" class="ess-pkg-layout hidden space-y-4">
-                {% for cat in ['Containers', 'Networking', 'Firewall & Routing', 'System & Utilities'] %}
-                {% set cat_pkgs = packages | selectattr('category', 'equalto', cat) | list %}
-                {% if cat_pkgs %}
-                <div class="space-y-2">
-                    <div class="text-[11px] font-bold uppercase tracking-wider text-gray-400 px-1">{{ cat }}</div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
-                        {% for pkg in cat_pkgs %}
-                        <div class="ess-pkg-item" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
-                            <div class="flex items-center gap-2 min-w-0">
-                                <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-                                <span class="w-2 h-2 rounded-full shrink-0 {{ 'bg-[#81C995]' if pkg.installed else 'bg-[#F28B82]' }}"></span>
-                                <span class="text-xs font-semibold truncate {{ 'text-gray-100' if pkg.installed else 'text-[#F28B82]' }}">{{ pkg.name }}</span>
-                            </div>
-                            <span onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
-                        </div>
-                        {% endfor %}
-                    </div>
-                </div>
-                {% endif %}
-                {% endfor %}
-            </div>
-
-            <!-- LAYOUT 3: Clean Scannable Table List -->
-            <div id="ess-layout-table" class="ess-pkg-layout hidden overflow-x-auto border border-[#2C2C2E] rounded-xl">
-                <table class="w-full text-left border-collapse text-xs sm:text-sm">
-                    <thead>
-                        <tr class="text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-[#2C2C2E]">
-                            <th class="py-2.5 px-3.5 w-10"></th>
-                            <th class="py-2.5 px-3">Package</th>
-                            <th class="py-2.5 px-3 hidden sm:table-cell">What It Does</th>
-                            <th class="py-2.5 px-3.5 text-right">Status</th>
-                        </tr>
-                    </thead>
-                    <tbody class="divide-y divide-[#2C2C2E]">
-                        {% for pkg in packages %}
-                        <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
-                            <td class="py-2.5 px-3.5">
-                                <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-                            </td>
-                            <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
-                                <div class="flex items-center gap-2">
-                                    <span>{{ pkg.name }}</span>
-                                    <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
-                                </div>
-                            </td>
-                            <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">{{ pkg.desc }}</td>
-                            <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
-                                {% if pkg.installed %}
-                                <span class="px-2.5 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[11px] font-semibold">Installed</span>
-                                {% else %}
-                                <span class="px-2.5 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[11px] font-semibold">Missing</span>
-                                {% endif %}
-                            </td>
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
             </div>
         </div>
 
-        <!-- LAYOUT 4: Split System Hero + Compact Utility Checklist -->
-        <div id="ess-layout-split" class="ess-pkg-layout hidden grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
-            <div class="lg:col-span-4 space-y-4">
-                <div class="material-card p-5 space-y-4">
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-sm font-bold text-gray-100">System Update</h3>
-                        {{ info_tip('System Update', 'Safely downloads and installs the latest Linux security patches and package updates.') }}
-                    </div>
-                    <div data-ess-act="update_system">
-                        <button type="button" onclick="triggerEssentialsAction({ action: 'update_system' }, 'Updating system')" class="ess-normal-btn w-full py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
-                            Run System Update
-                        </button>
-                        <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy w-full hidden">
-                            <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Updating…</span><span class="bf-busy-touch-x">· ✕</span></span>
-                            <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
-                        </button>
-                    </div>
-                </div>
-
-                {% set docker_pkg = (packages | selectattr('id', 'equalto', 'docker') | list | first) %}
-                {% if docker_pkg %}
-                <div class="material-card p-5 space-y-3.5">
-                    <div class="flex items-center justify-between gap-2">
-                        <div class="flex items-center gap-2">
-                            <h3 class="text-sm font-bold text-gray-100">Docker + Compose</h3>
-                            {{ info_tip('Docker + Compose', docker_pkg.desc) }}
-                        </div>
-                        <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold {{ 'bg-[#14331C] text-[#81C995]' if docker_pkg.installed else 'bg-[#3B1A1A] text-[#F28B82]' }}">
-                            {{ 'Installed' if docker_pkg.installed else 'Missing' }}
-                        </span>
-                    </div>
-                    <div data-ess-act="install_selected">
-                        <button type="button" onclick="triggerEssentialsAction({ action: 'install_selected', packages: ['docker'] }, 'Installing Docker')" class="ess-normal-btn w-full py-2 rounded-xl bg-[#243B6B] hover:bg-[#2F4C87] text-white font-bold text-xs border border-[#3B5998] transition">
-                            {{ 'Reinstall / Update Docker' if docker_pkg.installed else 'Install Docker + Compose' }}
-                        </button>
-                    </div>
-                </div>
-                {% endif %}
-            </div>
-
-            <div class="lg:col-span-8 material-card p-5 space-y-4">
-                <div class="flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                        <h3 class="text-sm font-bold text-gray-100">Core Utilities</h3>
-                        {{ info_tip('Core Utilities', 'Pick the server command-line tools you want installed on this VPS.') }}
-                    </div>
-                    <div class="flex flex-wrap items-center gap-2">
-                        <button type="button" onclick="essSelectMode('missing')" class="px-2.5 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Missing</button>
-                        <button type="button" onclick="essSelectMode('all')" class="px-2.5 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">All</button>
-                        <button type="button" onclick="essSelectMode('none')" class="px-2.5 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
-                        <div data-ess-act="install_selected">
-                            <button type="button" onclick="installSelectedPackages()" class="ess-normal-btn px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
-                                Install Selected (<span class="ess-sel-count">0</span>)
-                            </button>
-                            <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
-                                <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Installing…</span><span class="bf-busy-touch-x">· ✕</span></span>
-                                <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
-                            </button>
-                        </div>
-                    </div>
-                </div>
-                <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2.5">
-                    {% for pkg in packages if pkg.id != 'docker' %}
-                    <div class="ess-pkg-item" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
-                        <div class="flex items-center gap-2 min-w-0">
+        <!-- Unified Clean Table List (System Update + Upgrade + Selectable Packages) -->
+        <div class="overflow-x-auto border border-[#2C2C2E] rounded-xl">
+            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+                <thead>
+                    <tr class="text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-[#2C2C2E]">
+                        <th class="py-2.5 px-3.5 w-10"></th>
+                        <th class="py-2.5 px-3">Item</th>
+                        <th class="py-2.5 px-3 hidden sm:table-cell">Description</th>
+                        <th class="py-2.5 px-3.5 text-right">Status</th>
+                    </tr>
+                </thead>
+                <tbody class="divide-y divide-[#2C2C2E]">
+                    <!-- System Update (Auto-checked when any item is selected) -->
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="sys_update" data-sys-row="1" onclick="toggleEssPkg('sys_update')">
+                        <td class="py-2.5 px-3.5">
                             <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
-                            <span class="w-2 h-2 rounded-full shrink-0 {{ 'bg-[#81C995]' if pkg.installed else 'bg-[#F28B82]' }}"></span>
-                            <span class="text-xs font-semibold truncate {{ 'text-gray-100' if pkg.installed else 'text-[#F28B82]' }}">{{ pkg.name }}</span>
-                        </div>
-                        <span onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
-                    </div>
+                        </td>
+                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span>Update Package Lists</span>
+                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip('Update Package Lists', 'Refreshes the list of latest software versions from Linux repositories (apt-get update). Automatically selected whenever you pick a package or upgrade.') }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Refreshes the list of latest software versions from Linux repositories (recommended before installs).</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">System</span>
+                        </td>
+                    </tr>
+
+                    <!-- System Upgrade -->
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="sys_upgrade" data-sys-row="1" onclick="toggleEssPkg('sys_upgrade')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span>Upgrade System Packages</span>
+                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Installs the latest security patches and updates for all currently installed Linux software safely.') }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Linux security patches and updates without overwriting your configs.</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">System</span>
+                        </td>
+                    </tr>
+
+                    <!-- Packages & Containers -->
+                    {% for pkg in packages %}
+                    <tr class="ess-pkg-row hover:bg-[#1F1F22]/70" data-pkg-id="{{ pkg.id }}" data-pkg-installed="{{ '1' if pkg.installed else '0' }}" onclick="toggleEssPkg('{{ pkg.id }}')">
+                        <td class="py-2.5 px-3.5">
+                            <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
+                        </td>
+                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
+                            <div class="flex items-center gap-2">
+                                <span>{{ pkg.name }}</span>
+                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
+                            </div>
+                        </td>
+                        <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">{{ pkg.desc }}</td>
+                        <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
+                            {% if pkg.installed %}
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[11px] font-semibold">Installed</span>
+                            {% else %}
+                            <span class="px-2.5 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[11px] font-semibold">Missing</span>
+                            {% endif %}
+                        </td>
+                    </tr>
                     {% endfor %}
-                </div>
-            </div>
+                </tbody>
+            </table>
         </div>
     </div>
     {% endif %}
 
     <!-- ====================================================================== -->
-    <!-- TAB 2: SSH SETTINGS (Balanced Layout, Zero Dead Space)                 -->
+    <!-- TAB 2: SSH SETTINGS (Clean 3-Card Layout: Access, Password, SSH Keys)  -->
     <!-- ====================================================================== -->
     {% if active_tab == 'ssh' %}
     <div class="max-w-4xl mx-auto space-y-4">
-        <!-- Combined Balanced SSH Access Card (Port + Authentication Methods) -->
-        <div class="material-card p-5 space-y-4">
-            <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-                <!-- Compact SSH Port -->
-                <div class="md:col-span-5 space-y-2">
+        <!-- Card 1: SSH Access (Port + Username) -->
+        <div class="material-card p-5 space-y-3.5">
+            <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold text-gray-100">SSH Access</h2>
+                {{ info_tip('SSH Access', 'Port and Linux username used to connect to your server over SSH (both Password Login and SSH Key Login use this username). Changing the port automatically opens it in UFW first.') }}
+            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-end">
+                <div>
+                    <label for="ssh-port-input" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Port</label>
                     <div class="flex items-center gap-2">
-                        <h2 class="text-sm font-bold text-gray-100">SSH Port</h2>
-                        {{ info_tip('SSH Port', 'Changes the port you use to connect via SSH. Automatically opens the new port in UFW and validates sshd config first so you never get locked out.') }}
-                    </div>
-                    <div class="flex items-center gap-2">
-                        <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" aria-label="SSH Port" class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                        <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-3.5 py-2 rounded-xl text-sm">
                         <div data-ess-act="ssh_set_port" class="shrink-0">
-                            <button type="button" onclick="applySshPort()" class="ess-normal-btn px-4 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
+                            <button type="button" onclick="applySshPort()" class="ess-normal-btn px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[38px]">
                                 Apply
                             </button>
                             <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
@@ -339,46 +259,27 @@
                         </div>
                     </div>
                 </div>
-
-                <!-- Authentication Toggles -->
-                <div class="md:col-span-7 space-y-2">
-                    <div class="flex items-center gap-2">
-                        <h2 class="text-sm font-bold text-gray-100">Authentication</h2>
-                        {{ info_tip('SSH Authentication', 'Choose how you can log in over SSH. Turn off Password Login only after adding and testing an SSH key below.') }}
-                    </div>
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        <div class="flex items-center justify-between bg-[#151517] border border-[#2C2C2E] rounded-xl px-3.5 py-2.5">
-                            <span class="text-xs sm:text-sm font-semibold text-gray-100">Password Login</span>
-                            <button type="button"
-                                onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating Password Login')"
-                                class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}" aria-label="Toggle Password Login">
-                                <span class="thumb"></span>
-                            </button>
-                        </div>
-                        <div class="flex items-center justify-between bg-[#151517] border border-[#2C2C2E] rounded-xl px-3.5 py-2.5">
-                            <span class="text-xs sm:text-sm font-semibold text-gray-100">SSH Key Login</span>
-                            <button type="button"
-                                onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
-                                class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}" aria-label="Toggle SSH Key Login">
-                                <span class="thumb"></span>
-                            </button>
-                        </div>
-                    </div>
+                <div>
+                    <label for="ssh-global-username" class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">SSH Username</label>
+                    <input id="ssh-global-username" type="text" value="root" placeholder="root" class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
             </div>
         </div>
 
-        <!-- Change SSH / System Password -->
-        <div class="material-card p-5 space-y-3.5">
-            <div class="flex items-center gap-2">
-                <h2 class="text-sm font-bold text-gray-100">Change SSH Password</h2>
-                {{ info_tip('Change SSH Password', 'Sets a new Linux login password for SSH access (usually the root user).') }}
-            </div>
-            <form id="ssh-pw-form" onsubmit="submitSshPassword(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-                <div>
-                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Username</label>
-                    <input type="text" name="username" value="root" required class="w-full px-3.5 py-2 rounded-xl text-sm">
+        <!-- Card 2: Password Login (Toggle + Password Change) -->
+        <div class="material-card p-5 space-y-4">
+            <div class="flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">Password Login</h2>
+                    {{ info_tip('Password Login', 'Enable or disable logging into SSH with a password, and update the Linux login password for the SSH username above.') }}
                 </div>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating Password Login')"
+                    class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}" aria-label="Toggle Password Login">
+                    <span class="thumb"></span>
+                </button>
+            </div>
+            <form id="ssh-pw-form" onsubmit="submitSshPassword(event)" class="grid grid-cols-1 sm:grid-cols-[1fr_1fr_auto] gap-3 items-end">
                 <div>
                     <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">New Password</label>
                     <input type="password" name="password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
@@ -387,20 +288,25 @@
                     <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Confirm Password</label>
                     <input type="password" name="confirm_password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
-                <button type="submit" class="w-full py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[38px]">
+                <button type="submit" class="w-full sm:w-auto px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition whitespace-nowrap h-[38px]">
                     Update Password
                 </button>
             </form>
         </div>
 
-        <!-- Authorized SSH Keys -->
-        <div class="material-card p-5 space-y-3.5">
+        <!-- Card 3: SSH Key Login (Toggle + Authorized SSH Keys) -->
+        <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-3">
                 <div class="flex items-center gap-2">
-                    <h2 class="text-sm font-bold text-gray-100">Authorized SSH Keys</h2>
-                    {{ info_tip('Authorized SSH Keys', 'Public keys allowed to log into your server without a password (stored in /root/.ssh/authorized_keys).') }}
+                    <h2 class="text-sm font-bold text-gray-100">SSH Key Login</h2>
+                    {{ info_tip('SSH Key Login', 'Enable passwordless key authentication and manage authorized public keys in /root/.ssh/authorized_keys.') }}
+                    <span class="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#151517] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }}</span>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#151517] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }}</span>
+                <button type="button"
+                    onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
+                    class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}" aria-label="Toggle SSH Key Login">
+                    <span class="thumb"></span>
+                </button>
             </div>
 
             <div class="space-y-2">
@@ -434,7 +340,7 @@
     {% endif %}
 
     <!-- ====================================================================== -->
-    <!-- TAB 3: HARDENING & TUNING (Live Interactive Controls + Real Options)   -->
+    <!-- TAB 3: HARDENING & TUNING (Live Controls + Interactive Swap Slider)    -->
     <!-- ====================================================================== -->
     {% if active_tab == 'hardening' %}
     <div class="max-w-5xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
@@ -584,25 +490,49 @@
             {% endif %}
         </div>
 
-        <!-- 4. Swap File -->
+        <!-- 4. Swap File (Interactive 1–8 GB Stepped Slider + Active Status Pill) -->
+        {% set initial_swap = hardening.swap_gb if hardening.swap_active and hardening.swap_gb > 0 else 2 %}
         <div class="material-card p-5 space-y-4">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-2 min-w-0">
                     <h3 class="text-sm font-bold text-gray-100 truncate">Swap File</h3>
-                    {{ info_tip('Swap Memory', 'Creates extra virtual memory on disk so your server does not crash when RAM gets full.') }}
+                    {{ info_tip('Swap Memory', 'Creates extra virtual memory on disk so your server does not crash when RAM gets full. Drag the slider to choose 1–8 GB.') }}
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 bg-[#151517] border border-[#2C2C2E] text-[#A8C7FA]">{{ hardening.swap }}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {{ 'bg-[#14331C] text-[#81C995]' if hardening.swap_active else 'bg-[#2C2C2E] text-gray-400' }}">
+                    {{ 'Active' if hardening.swap_active else 'Not Active' }}
+                </span>
             </div>
+
+            <!-- Interactive 1–8 GB Slider with Current Indicator -->
+            <div class="bg-[#151517] border border-[#2C2C2E] rounded-xl p-3.5 space-y-2.5">
+                <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="text-gray-400 font-medium">Size: <strong id="swap-slider-val" class="text-gray-100">{{ initial_swap }} GB</strong></span>
+                    {% if hardening.swap_active %}
+                    <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[#81C995]">
+                        <span class="ess-swap-cur-dot"></span>
+                        Current: {{ hardening.swap }}
+                    </span>
+                    {% endif %}
+                </div>
+                <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
+                <div class="ess-swap-ticks">
+                    {% for gb in range(1, 9) %}
+                    <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" onclick="setSwapSlider({{ gb }})">
+                        <span>{{ gb }}G</span>
+                        {% if hardening.swap_active and gb == hardening.swap_gb %}
+                        <span class="ess-swap-cur-dot" title="Current swap size"></span>
+                        {% endif %}
+                    </span>
+                    {% endfor %}
+                </div>
+            </div>
+
             <div data-ess-act="create_swap,remove_swap">
                 <div class="ess-normal-btn flex items-center gap-2">
-                    <select id="swap-size-select" class="px-3 py-2 rounded-xl text-xs font-semibold">
-                        <option value="1">1 GB</option>
-                        <option value="2" selected>2 GB</option>
-                        <option value="4">4 GB</option>
-                        <option value="8">8 GB</option>
-                    </select>
-                    <button type="button" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-select').value }, 'Updating swap')" class="flex-1 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">{{ 'Resize' if hardening.swap != 'None' else 'Create' }}</button>
-                    {% if hardening.swap != 'None' %}
+                    <button type="button" id="swap-apply-btn" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-slider').value }, 'Updating swap')" class="flex-1 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
+                        {{ 'Resize to ' ~ initial_swap ~ ' GB' if hardening.swap_active else 'Create ' ~ initial_swap ~ ' GB Swap' }}
+                    </button>
+                    {% if hardening.swap_active %}
                     <button type="button" onclick="if(confirm('Remove swap file?')) triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] font-bold text-xs transition">Remove</button>
                     {% endif %}
                 </div>
@@ -618,6 +548,8 @@
 
 <script>
     const essSelectedPkgs = new Set();
+    let userManuallyUncheckedUpdate = false;
+    const essSwapActive = {{ 'true' if hardening.swap_active else 'false' }};
 
     function syncEssSelectionUI() {
         document.querySelectorAll('[data-pkg-id]').forEach(el => {
@@ -630,51 +562,77 @@
     }
 
     function toggleEssPkg(id) {
-        if (essSelectedPkgs.has(id)) essSelectedPkgs.delete(id);
-        else essSelectedPkgs.add(id);
+        if (id === 'sys_update') {
+            if (essSelectedPkgs.has('sys_update')) {
+                essSelectedPkgs.delete('sys_update');
+                userManuallyUncheckedUpdate = true;
+            } else {
+                essSelectedPkgs.add('sys_update');
+                userManuallyUncheckedUpdate = false;
+            }
+            syncEssSelectionUI();
+            return;
+        }
+
+        if (essSelectedPkgs.has(id)) {
+            essSelectedPkgs.delete(id);
+        } else {
+            essSelectedPkgs.add(id);
+            // Smart Snappy-Driver auto-check: automatically enable Update Package Lists
+            if (!userManuallyUncheckedUpdate) {
+                essSelectedPkgs.add('sys_update');
+            }
+        }
         syncEssSelectionUI();
     }
 
     function essSelectMode(mode) {
         essSelectedPkgs.clear();
-        const seen = new Set();
+        userManuallyUncheckedUpdate = false;
+        let pickedAny = false;
         document.querySelectorAll('[data-pkg-id]').forEach(el => {
             const id = el.dataset.pkgId;
-            if (seen.has(id)) return;
-            seen.add(id);
-            if (mode === 'all') essSelectedPkgs.add(id);
-            else if (mode === 'missing' && el.dataset.pkgInstalled !== '1') essSelectedPkgs.add(id);
+            if (el.dataset.sysRow === '1') return;
+            if (mode === 'all') {
+                essSelectedPkgs.add(id);
+                pickedAny = true;
+            } else if (mode === 'missing' && el.dataset.pkgInstalled !== '1') {
+                essSelectedPkgs.add(id);
+                pickedAny = true;
+            }
         });
+        if (pickedAny) {
+            essSelectedPkgs.add('sys_update');
+        }
         syncEssSelectionUI();
     }
 
-    function setEssPkgLayout(layout) {
-        const valid = ['grid', 'grouped', 'table', 'split'];
-        const pick = valid.includes(layout) ? layout : 'grid';
-        try { localStorage.setItem('bf_ess_pkg_layout', pick); } catch (_) {}
-        const sel = document.getElementById('ess-pkg-layout-select');
-        if (sel) sel.value = pick;
-
-        const topUpd = document.getElementById('ess-top-update-card');
-        const pkgToolbar = document.getElementById('ess-pkg-toolbar');
-        const splitView = document.getElementById('ess-layout-split');
-        if (topUpd) topUpd.classList.toggle('hidden', pick === 'split');
-        if (pkgToolbar) pkgToolbar.classList.toggle('hidden', pick === 'split');
-        if (splitView) splitView.classList.toggle('hidden', pick !== 'split');
-
-        ['grid', 'grouped', 'table'].forEach(k => {
-            const el = document.getElementById('ess-layout-' + k);
-            if (el) el.classList.toggle('hidden', pick !== k);
+    function onSwapSliderChange(val) {
+        const gb = Math.max(1, Math.min(8, parseInt(val, 10) || 2));
+        const valEl = document.getElementById('swap-slider-val');
+        const btn = document.getElementById('swap-apply-btn');
+        if (valEl) valEl.textContent = `${gb} GB`;
+        if (btn) btn.textContent = essSwapActive ? `Resize to ${gb} GB` : `Create ${gb} GB Swap`;
+        document.querySelectorAll('.ess-swap-tick').forEach(t => {
+            t.classList.toggle('is-picked', parseInt(t.dataset.gb, 10) === gb);
         });
+    }
+
+    function setSwapSlider(gb) {
+        const sl = document.getElementById('swap-size-slider');
+        if (sl) {
+            sl.value = String(gb);
+            onSwapSliderChange(gb);
+        }
     }
 
     function installSelectedPackages() {
         const list = Array.from(essSelectedPkgs);
         if (list.length === 0) {
-            showEssAlert('Select at least one package first.', true);
+            showEssAlert('Select at least one item first.', true);
             return;
         }
-        triggerEssentialsAction({ action: 'install_selected', packages: list }, `Installing ${list.length} package(s)`);
+        triggerEssentialsAction({ action: 'install_selected', packages: list }, `Applying ${list.length} item(s)`);
     }
 
     function allowUfwPort() {
@@ -762,6 +720,8 @@
         event.preventDefault();
         const fd = new FormData(event.target);
         const body = Object.fromEntries(fd.entries());
+        const userInp = document.getElementById('ssh-global-username');
+        body.username = (userInp && userInp.value.trim()) ? userInp.value.trim() : 'root';
         if (body.password !== body.confirm_password) {
             showEssAlert('Passwords do not match.', true);
             return;
@@ -778,7 +738,6 @@
                 return;
             }
             event.target.reset();
-            event.target.querySelector('input[name="username"]').value = body.username || 'root';
             showEssAlert(data.message || 'SSH password updated.', false);
         } catch (err) {
             showEssAlert('Request failed: ' + err, true);
@@ -828,15 +787,9 @@
         }
     }
 
-    // Initialize selection (default missing packages selected) + persisted preview layout
-    if (document.getElementById('ess-pkg-layout-select')) {
+    // Default missing packages (+ auto Update Package Lists) on load
+    if (document.getElementById('ess-install-sel-btn')) {
         essSelectMode('missing');
-        try {
-            const saved = localStorage.getItem('bf_ess_pkg_layout') || 'grid';
-            setEssPkgLayout(saved);
-        } catch (_) {
-            setEssPkgLayout('grid');
-        }
     }
 </script>
 {% endblock %}

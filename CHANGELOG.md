@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.10] - 2026-12-17
+### Added
+- **Unified `System & Packages` Table with Smart Auto-Update (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Locked in the clean Table List layout under `System & Packages`, integrated `Update Package Lists` (`apt-get update`) and `Upgrade System Packages` (`apt-get upgrade`) as selectable rows at the top, and added Snappy-Driver–style auto-checking of `Update Package Lists` whenever any package or upgrade is selected (manually uncheckable anytime).
+- **Interactive 1–8 GB Swap Slider (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Replaced the swap dropdown with a stepped `1–8 GB` slider pre-set to the server's active swap size with current-size markers, and replaced the top-right badge with a consistent `Active` / `Not Active` pill.
+
+### Changed
+- **Clean 3-Card `SSH Settings` Layout (`essentials.html`):** Reorganized SSH Settings into `SSH Access` (`SSH Port` + `SSH Username`), `Password Login` (toggle + inline password update), and `SSH Key Login` (toggle + Authorized SSH Keys).
+
 ## [v1.9] - 2026-12-17
 ### Added
 - **Combined `Updates & Packages` Tab with Selective Installs & 4 Preview Layouts (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Merged System Update and Packages & Docker into one tab with selectable/deselectable packages, plain-English `ⓘ` tooltips for every package, selective `install_selected` backend action, and 4 switchable layout previews.

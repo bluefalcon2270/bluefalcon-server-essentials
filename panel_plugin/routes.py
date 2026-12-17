@@ -36,7 +36,7 @@ PACKAGE_CATALOG = [
     {"id": "nftables", "name": "nftables", "category": "Firewall & Routing", "desc": "Modern Linux firewall and routing backend used on Debian/Ubuntu."},
 ]
 ESSENTIAL_PACKAGES = [p["id"] for p in PACKAGE_CATALOG]
-ALLOWED_SELECT_IDS = set(ESSENTIAL_PACKAGES) | {"docker"}
+ALLOWED_SELECT_IDS = set(ESSENTIAL_PACKAGES) | {"docker", "sys_update", "sys_upgrade"}
 
 
 def _run_quick(cmd: list[str]) -> str:
@@ -153,7 +153,10 @@ def _collect_hardening_state() -> dict[str, Any]:
     ufw_rules = _parse_ufw_rules() if ufw_st == "active" else []
 
     swap_total = psutil.swap_memory().total
-    swap_str = f"{swap_total / (1024 ** 3):.1f} GB" if swap_total > 0 else "None"
+    swap_active = swap_total > 0
+    swap_gb_float = swap_total / (1024 ** 3) if swap_active else 0.0
+    swap_gb_int = max(1, min(8, int(round(swap_gb_float)))) if swap_active else 0
+    swap_str = f"{swap_gb_float:.1f} GB" if swap_active else "None"
 
     return {
         "bbr": bbr,
@@ -164,6 +167,8 @@ def _collect_hardening_state() -> dict[str, Any]:
         "ufw": ufw_st,
         "ufw_rules": ufw_rules,
         "swap": swap_str,
+        "swap_active": swap_active,
+        "swap_gb": swap_gb_int,
     }
 
 
@@ -446,8 +451,8 @@ def create_blueprint(app: Flask) -> Blueprint:
 
         if action == "create_swap":
             size = str(payload.get("size") or "2").strip()
-            if size not in {"1", "2", "4", "8"}:
-                return jsonify({"ok": False, "error": "Swap size must be 1, 2, 4, or 8 GB."}), 400
+            if size not in {"1", "2", "3", "4", "5", "6", "7", "8"}:
+                return jsonify({"ok": False, "error": "Swap size must be between 1 and 8 GB."}), 400
             ok, msg = _start(
                 f"Create {size}GB Swap",
                 ["bash", str(ACTIONS_SCRIPT), "create_swap", size],
