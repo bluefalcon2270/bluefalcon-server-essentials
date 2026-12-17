@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.14
+# Version: v1.15
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -243,9 +243,22 @@ action_install_packages() {
 # ==============================================================================
 # --- SSH Configuration (Anti-Lockout) ---
 # ==============================================================================
+_set_sshd_kv() {
+    local file="$1" key="$2" value="$3"
+    touch "${file}"
+    if grep -iqE "^#?\s*${key}\s+" "${file}"; then
+        sed -i -E "s|^#?\s*${key}\s+.*|${key} ${value}|I" "${file}"
+    else
+        printf '%s %s\n' "${key}" "${value}" >> "${file}"
+    fi
+}
+
 _update_ssh_directive() {
     local key="$1"
     local value="$2"
+    local dropin_dir="/etc/ssh/sshd_config.d"
+    local dropin_file="${dropin_dir}/00-bluefalcon.conf"
+    local had_dropin=0
 
     if [[ ! -f "${SSH_CONFIG}" ]]; then
         echo -e "${RED}[✖] ${SSH_CONFIG} not found.${NC}"
@@ -253,19 +266,38 @@ _update_ssh_directive() {
     fi
 
     cp "${SSH_CONFIG}" "${SSH_CONFIG}.bak"
-    if grep -iqE "^#?\s*${key}\s+" "${SSH_CONFIG}"; then
-        sed -i -E "s|^#?\s*${key}\s+.*|${key} ${value}|I" "${SSH_CONFIG}"
-    else
-        printf '\n%s %s\n' "${key}" "${value}" >> "${SSH_CONFIG}"
+    if [[ -d "${dropin_dir}" ]]; then
+        if [[ -f "${dropin_file}" ]]; then
+            cp "${dropin_file}" "${dropin_file}.bak"
+            had_dropin=1
+        fi
+        # OpenSSH uses first-match-wins; 00-bluefalcon.conf overrides 50-cloud-init.conf / 60-cloudimg-settings.conf
+        _set_sshd_kv "${dropin_file}" "${key}" "${value}"
+        if [[ "${key}" == "PasswordAuthentication" && "${value,,}" == "no" ]]; then
+            _set_sshd_kv "${dropin_file}" "KbdInteractiveAuthentication" "no"
+        fi
+    fi
+
+    _set_sshd_kv "${SSH_CONFIG}" "${key}" "${value}"
+    if [[ "${key}" == "PasswordAuthentication" && "${value,,}" == "no" ]]; then
+        _set_sshd_kv "${SSH_CONFIG}" "KbdInteractiveAuthentication" "no"
     fi
 
     if sshd -t; then
         systemctl restart ssh 2>/dev/null || systemctl restart sshd 2>/dev/null || true
+        rm -f "${dropin_file}.bak" 2>/dev/null || true
         echo -e "${GREEN}[✔]${NC} SSH updated: ${BOLD}${key} ${value}${NC}"
         return 0
     else
         echo -e "${RED}[✖] Invalid SSH configuration detected. Restoring backup...${NC}"
         mv "${SSH_CONFIG}.bak" "${SSH_CONFIG}"
+        if [[ -d "${dropin_dir}" ]]; then
+            if [[ "${had_dropin}" -eq 1 && -f "${dropin_file}.bak" ]]; then
+                mv "${dropin_file}.bak" "${dropin_file}"
+            else
+                rm -f "${dropin_file}" "${dropin_file}.bak" 2>/dev/null || true
+            fi
+        fi
         return 1
     fi
 }
@@ -289,7 +321,7 @@ check_tcp_port_conflict() {
         local ovpn_match
         ovpn_match="$(cd /opt/bluefalcon/openvpn && python3 -c "from core.db import get_settings; s=get_settings(); print('1' if s.get('is_installed')==1 and str(s.get('protocol','')).lower()=='tcp' and str(s.get('port',''))=='${port}' else '0')" 2>/dev/null || echo '0')"
         if [[ "${ovpn_match}" == "1" ]]; then
-            echo -e "${RED}[✖] Port ${port}/tcp is already in use by BlueFalcon Server OpenVPN.${NC}"
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by BlueFalcon OpenVPN Server.${NC}"
             return 1
         fi
     fi
@@ -298,7 +330,7 @@ check_tcp_port_conflict() {
         local xui_match
         xui_match="$(python3 -c "import sqlite3,sys; c=sqlite3.connect('/etc/x-ui/x-ui.db'); p=c.execute(\"SELECT value FROM settings WHERE key='webPort'\").fetchone(); i=c.execute('SELECT remark FROM inbounds WHERE enable=1 AND port=?',(int(sys.argv[1]),)).fetchone(); print('1' if ((p and str(p[0])==sys.argv[1]) or i) else '0')" "${port}" 2>/dev/null || echo '0')"
         if [[ "${xui_match}" == "1" ]]; then
-            echo -e "${RED}[✖] Port ${port}/tcp is already in use by 3X-UI (Server Xray).${NC}"
+            echo -e "${RED}[✖] Port ${port}/tcp is already in use by 3X-UI (Xray Server).${NC}"
             return 1
         fi
     fi
@@ -395,6 +427,30 @@ action_ssh_toggle() {
             return 1
             ;;
     esac
+    # Anti-lockout guard: never allow disabling the last active SSH login method
+    if [[ "${key}" == "PasswordAuthentication" && "${value,,}" == "no" ]]; then
+        local pk_auth key_count
+        pk_auth="$(get_ssh_value "pubkeyauthentication" "yes")"
+        key_count=0
+        if [[ -f "${AUTH_KEYS_FILE}" ]]; then
+            key_count="$(grep -cE '^(ssh-|ecdsa-|sk-)' "${AUTH_KEYS_FILE}" 2>/dev/null || echo 0)"
+        fi
+        if [[ "${pk_auth,,}" == "no" ]]; then
+            echo -e "${RED}[✖] Anti-lockout: Enable SSH Key Login before disabling Password Login.${NC}"
+            return 1
+        fi
+        if (( key_count < 1 )); then
+            echo -e "${RED}[✖] Anti-lockout: Add at least one SSH public key before disabling Password Login.${NC}"
+            return 1
+        fi
+    elif [[ "${key}" == "PubkeyAuthentication" && "${value,,}" == "no" ]]; then
+        local pw_auth
+        pw_auth="$(get_ssh_value "passwordauthentication" "yes")"
+        if [[ "${pw_auth,,}" == "no" ]]; then
+            echo -e "${RED}[✖] Anti-lockout: Enable Password Login before disabling SSH Key Login.${NC}"
+            return 1
+        fi
+    fi
     _update_ssh_directive "${key}" "${value,,}"
 }
 
@@ -589,37 +645,37 @@ action_enable_ufw() {
         fi
     fi
 
-    # Also allow active BlueFalcon Server OpenVPN port if installed
+    # Also allow active BlueFalcon OpenVPN Server port if installed
     if [[ -f "/opt/bluefalcon/openvpn/data/openvpn.db" ]] && command -v python3 >/dev/null 2>&1; then
         local ovpn_rule
         ovpn_rule="$(cd /opt/bluefalcon/openvpn && python3 -c "from core.db import get_settings; s=get_settings(); print(f\"{s['port']}/{s['protocol']}\" if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
         if [[ "${ovpn_rule}" =~ ^[0-9]+/(udp|tcp)$ ]]; then
-            ufw allow "${ovpn_rule}" comment "BlueFalcon Server OpenVPN"
+            ufw allow "${ovpn_rule}" comment "BlueFalcon OpenVPN Server"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon OpenVPN port ${ovpn_rule}."
         fi
     fi
 
-    # Also allow active BlueFalcon Server WireGuard port if installed
+    # Also allow active BlueFalcon WireGuard Server port if installed
     if [[ -f "/opt/bluefalcon/wireguard/data/wireguard.db" ]] && command -v python3 >/dev/null 2>&1; then
         local wg_port
         wg_port="$(cd /opt/bluefalcon/wireguard && python3 -c "from core.db import get_settings; s=get_settings(); print(s['port'] if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
         if [[ "${wg_port}" =~ ^[0-9]+$ ]]; then
-            ufw allow "${wg_port}/udp" comment "BlueFalcon Server WireGuard"
+            ufw allow "${wg_port}/udp" comment "BlueFalcon WireGuard Server"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon WireGuard port ${wg_port}/udp."
         fi
     fi
 
-    # Also allow active BlueFalcon Server AmneziaWG port if installed
+    # Also allow active BlueFalcon AmneziaWG Server port if installed
     if [[ -f "/opt/bluefalcon/amneziawg/data/amneziawg.db" ]] && command -v python3 >/dev/null 2>&1; then
         local awg_port
         awg_port="$(cd /opt/bluefalcon/amneziawg && python3 -c "from core.db import get_settings; s=get_settings(); print(s['port'] if s.get('is_installed')==1 else '')" 2>/dev/null || true)"
         if [[ "${awg_port}" =~ ^[0-9]+$ ]]; then
-            ufw allow "${awg_port}/udp" comment "BlueFalcon Server AmneziaWG"
+            ufw allow "${awg_port}/udp" comment "BlueFalcon AmneziaWG Server"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon AmneziaWG port ${awg_port}/udp."
         fi
     fi
 
-    # Also allow active BlueFalcon Server Xray (3X-UI panel + active inbounds) if installed
+    # Also allow active BlueFalcon Xray Server (3X-UI panel + active inbounds) if installed
     if [[ -f "/etc/x-ui/x-ui.db" ]] && command -v python3 >/dev/null 2>&1; then
         local xui_ports="" xrule=""
         if [[ -f "/opt/bluefalcon/xray/core/xui_db.py" ]]; then
@@ -629,7 +685,7 @@ action_enable_ufw() {
         fi
         while IFS= read -r xrule; do
             if [[ "${xrule}" =~ ^[0-9]+/(tcp|udp)$ ]]; then
-                ufw allow "${xrule}" comment "BlueFalcon Server Xray (3X-UI)"
+                ufw allow "${xrule}" comment "BlueFalcon Xray Server (3X-UI)"
                 echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon Xray / 3X-UI port ${xrule}."
             fi
         done <<< "${xui_ports}"

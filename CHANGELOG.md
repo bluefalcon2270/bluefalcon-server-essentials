@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.15] - 2026-12-17
+### Fixed
+- **SSH Password Login Toggle Override (`core/actions.sh`):** Wrote SSH directives into `/etc/ssh/sshd_config.d/00-bluefalcon.conf` (which loads before `50-cloud-init.conf` under OpenSSH's first-match-wins rule) alongside `sshd_config`, disabled `KbdInteractiveAuthentication` when turning off `PasswordAuthentication`, and added an anti-lockout guard preventing both Password and SSH Key login from being disabled at the same time.
+
 ## [v1.14] - 2026-12-17
 ### Changed
 - **Symmetric Living `Installed` & `Missing` Stat Pills (`panel_plugin/templates/essentials.html`):** Replaced uneven status chips in `System & Packages` with centered, equal-width/equal-height interactive stat pills featuring pulsing status dots and vivid tabular counts on both desktop and mobile.
@@ -42,7 +46,7 @@
 
 ## [v1.7] - 2026-12-16
 ### Added
-- **AmneziaWG Anti-Lockout UFW Guard (`core/actions.sh`):** Automatically allows the active BlueFalcon Server AmneziaWG UDP port before enabling UFW.
+- **AmneziaWG Anti-Lockout UFW Guard (`core/actions.sh`):** Automatically allows the active BlueFalcon AmneziaWG Server UDP port before enabling UFW.
 
 ## [v1.6] - 2026-12-15
 ### Added
@@ -55,7 +59,7 @@
 
 ## [v1.4] - 2026-12-15
 ### Added
-- Upgraded anti-lockout UFW (`core/actions.sh`) to automatically allow active **BlueFalcon Server OpenVPN** and **BlueFalcon Server WireGuard** ports alongside SSH and Web Panel before enabling UFW.
+- Upgraded anti-lockout UFW (`core/actions.sh`) to automatically allow active **BlueFalcon OpenVPN Server** and **BlueFalcon WireGuard Server** ports alongside SSH and Web Panel before enabling UFW.
 - Added TCP port-conflict checking (`check_tcp_port_conflict`) when changing the SSH port so it cannot collide with BlueFalcon Web Panel, OpenVPN TCP, or other listening services.
 
 ## [v1.3] - 2026-12-15
