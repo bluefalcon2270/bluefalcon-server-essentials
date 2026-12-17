@@ -1,19 +1,25 @@
 {% extends 'base.html' %}
-{% block title %}Server Essentials | BlueFalcon Panel{% endblock %}
+{% block title %}Server Essentials | BlueFalcon Server Panel{% endblock %}
 {% block header_title %}Server Essentials{% endblock %}
 
 {% block content %}
-<div class="max-w-6xl space-y-6">
+{% macro info_tip(title, tip) %}
+<button type="button" class="bf-info-tip" data-tip-title="{{ title }}" data-tip="{{ tip }}" aria-label="Info about {{ title }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+</button>
+{% endmacro %}
+
+<div class="w-full space-y-5">
     <!-- Sub-Navigation Tabs -->
-    <div class="flex flex-wrap gap-2 border-b border-[#2C2C2E] pb-3">
+    <div class="flex flex-wrap items-center justify-center gap-2 border-b border-[#2C2C2E] pb-3">
         {% set tabs = [
             ('update', 'Update System'),
-            ('packages', 'System Packages & Docker'),
+            ('packages', 'Packages & Docker'),
             ('ssh', 'SSH Settings'),
             ('hardening', 'Hardening & Tuning')
         ] %}
         {% for key, label in tabs %}
-        <a href="/essentials/?tab={{ key }}" class="px-4 py-2 rounded-full text-sm transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
+        <a href="/essentials/?tab={{ key }}" class="px-4 py-1.5 rounded-full text-sm transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
             {{ label }}
         </a>
         {% endfor %}
@@ -23,11 +29,11 @@
 
     <!-- TAB 1: UPDATE SYSTEM -->
     {% if active_tab == 'update' %}
-    <div class="material-card p-6 space-y-4">
-        <h2 class="text-lg font-bold text-gray-100">Update &amp; Upgrade System</h2>
-        <p class="text-sm text-gray-400">
-            Executes <code class="text-[#A8C7FA] bg-[#111113] px-2 py-0.5 rounded">apt-get update &amp;&amp; apt-get upgrade -y</code> with safe non-interactive config preservation and streams live output in the Deployment Terminal.
-        </p>
+    <div class="max-w-3xl mx-auto material-card p-5 sm:p-6 flex flex-wrap items-center justify-between gap-4">
+        <div class="flex items-center gap-2">
+            <h2 class="text-base font-bold text-gray-100">Update &amp; Upgrade System</h2>
+            {{ info_tip('System Update', 'Safely downloads and installs the latest Linux security patches and package updates without overwriting your configs.') }}
+        </div>
         <button type="button" onclick="triggerEssentialsAction({ action: 'update_system' }, 'System update started')" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
             Run System Update
         </button>
@@ -36,13 +42,13 @@
 
     <!-- TAB 2: SYSTEM PACKAGES & DOCKER -->
     {% if active_tab == 'packages' %}
-    <div class="material-card p-6 space-y-5">
+    <div class="material-card p-5 sm:p-6 space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
-            <div>
-                <h2 class="text-lg font-bold text-gray-100">Essential Packages &amp; Docker</h2>
-                <p class="text-xs text-gray-400 mt-0.5">Green = installed · Red = missing</p>
+            <div class="flex items-center gap-2">
+                <h2 class="text-base font-bold text-gray-100">Essential Packages &amp; Docker</h2>
+                {{ info_tip('Essential Packages & Docker', 'Shows core server tools and Docker status. Green means installed, red means missing. Click Install Missing to add any missing ones automatically.') }}
             </div>
-            <button type="button" onclick="triggerEssentialsAction({ action: 'install_packages' }, 'Installing missing packages & Docker')" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
+            <button type="button" onclick="triggerEssentialsAction({ action: 'install_packages' }, 'Installing missing packages & Docker')" class="px-5 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
                 + Install Missing
             </button>
         </div>
@@ -59,47 +65,43 @@
 
     <!-- TAB 3: SSH SETTINGS -->
     {% if active_tab == 'ssh' %}
-    <div class="max-w-4xl space-y-5">
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-5">
+    <div class="max-w-4xl mx-auto space-y-4">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <!-- SSH Port -->
-            <div class="material-card p-6 space-y-4">
-                <h2 class="text-base font-bold text-gray-100">SSH Port</h2>
-                <div class="flex flex-wrap items-end gap-3">
-                    <div class="flex-1 min-w-[140px]">
-                        <label class="block text-xs text-gray-400 mb-1.5">Current Port: <span class="font-mono text-[#A8C7FA]">{{ ssh.port }}</span></label>
-                        <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" class="w-full px-4 py-2.5 rounded-xl font-mono text-sm">
-                    </div>
-                    <button type="button" onclick="applySshPort()" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">
-                        Apply &amp; Restart
+            <div class="material-card p-5 space-y-3.5">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">SSH Port</h2>
+                    {{ info_tip('SSH Port', 'Changes the port you use to connect via SSH. Automatically opens the new port in your firewall and checks your SSH config first so you never get locked out.') }}
+                </div>
+                <div class="flex items-center gap-2.5">
+                    <input id="ssh-port-input" type="number" min="1" max="65535" value="{{ ssh.port }}" aria-label="SSH Port" class="flex-1 min-w-0 px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    <button type="button" onclick="applySshPort()" class="px-4 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition shrink-0">
+                        Apply
                     </button>
                 </div>
-                <p class="text-xs text-[#FDE293]">Anti-lockout: Allows the new port in UFW (if installed) and validates <code class="font-mono">sshd -t</code> before restarting SSH.</p>
             </div>
 
             <!-- Authentication Methods -->
-            <div class="material-card p-6 space-y-3">
-                <h2 class="text-base font-bold text-gray-100">Authentication Methods</h2>
+            <div class="material-card p-5 space-y-3">
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">Authentication Methods</h2>
+                    {{ info_tip('SSH Authentication', 'Choose how you can log in over SSH. Turn off Password Login only after adding and testing an SSH key below.') }}
+                </div>
 
-                <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-3.5">
-                    <div>
-                        <p class="text-sm font-semibold text-gray-100">Password Login</p>
-                        <p class="text-xs text-gray-400 mt-0.5">PasswordAuthentication — <span class="font-mono uppercase {% if ssh.passwordauthentication == 'yes' %}text-[#81C995]{% else %}text-[#F28B82]{% endif %}">{{ ssh.passwordauthentication }}</span></p>
-                    </div>
+                <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-3">
+                    <span class="text-sm font-semibold text-gray-100">Password Login</span>
                     <button type="button"
-                        onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating PasswordAuthentication')"
-                        class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}">
+                        onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PasswordAuthentication', value: '{{ 'no' if ssh.passwordauthentication == 'yes' else 'yes' }}' }, 'Updating Password Login')"
+                        class="scroll-toggle {{ 'on' if ssh.passwordauthentication == 'yes' else 'off' }}" aria-label="Toggle Password Login">
                         <span class="thumb"></span>
                     </button>
                 </div>
 
-                <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-3.5">
-                    <div>
-                        <p class="text-sm font-semibold text-gray-100">SSH Key Login</p>
-                        <p class="text-xs text-gray-400 mt-0.5">PubkeyAuthentication — <span class="font-mono uppercase {% if ssh.pubkeyauthentication == 'yes' %}text-[#81C995]{% else %}text-[#F28B82]{% endif %}">{{ ssh.pubkeyauthentication }}</span></p>
-                    </div>
+                <div class="flex items-center justify-between bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-3">
+                    <span class="text-sm font-semibold text-gray-100">SSH Key Login</span>
                     <button type="button"
-                        onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating PubkeyAuthentication')"
-                        class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}">
+                        onclick="triggerEssentialsAction({ action: 'ssh_toggle', key: 'PubkeyAuthentication', value: '{{ 'no' if ssh.pubkeyauthentication == 'yes' else 'yes' }}' }, 'Updating SSH Key Login')"
+                        class="scroll-toggle {{ 'on' if ssh.pubkeyauthentication == 'yes' else 'off' }}" aria-label="Toggle SSH Key Login">
                         <span class="thumb"></span>
                     </button>
                 </div>
@@ -107,44 +109,44 @@
         </div>
 
         <!-- Change SSH / System Password -->
-        <div class="material-card p-6 space-y-4">
-            <div>
-                <h2 class="text-base font-bold text-gray-100">Change SSH Password</h2>
-                <p class="text-xs text-gray-400 mt-0.5">Updates the Linux system / SSH password (default user: <code class="text-[#A8C7FA]">root</code>).</p>
+        <div class="material-card p-5 space-y-3.5">
+            <div class="flex items-center gap-2">
+                <h2 class="text-sm font-bold text-gray-100">Change SSH Password</h2>
+                {{ info_tip('Change SSH Password', 'Sets a new Linux login password for SSH access (usually the root user).') }}
             </div>
             <form id="ssh-pw-form" onsubmit="submitSshPassword(event)" class="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
                 <div>
-                    <label class="block text-xs text-gray-400 font-semibold mb-1.5">Username</label>
-                    <input type="text" name="username" value="root" required class="w-full px-3.5 py-2.5 rounded-xl font-mono text-sm">
+                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Username</label>
+                    <input type="text" name="username" value="root" required class="w-full px-3.5 py-2 rounded-xl font-mono text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs text-gray-400 font-semibold mb-1.5">New Password</label>
-                    <input type="password" name="password" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">New Password</label>
+                    <input type="password" name="password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
                 <div>
-                    <label class="block text-xs text-gray-400 font-semibold mb-1.5">Confirm Password</label>
-                    <input type="password" name="confirm_password" required class="w-full px-3.5 py-2.5 rounded-xl text-sm">
+                    <label class="block text-[11px] uppercase text-gray-400 font-semibold mb-1">Confirm Password</label>
+                    <input type="password" name="confirm_password" required class="w-full px-3.5 py-2 rounded-xl text-sm">
                 </div>
-                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[42px]">
+                <button type="submit" class="w-full py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition h-[38px]">
                     Update Password
                 </button>
             </form>
         </div>
 
         <!-- Authorized SSH Keys -->
-        <div class="material-card p-6 space-y-4">
+        <div class="material-card p-5 space-y-3.5">
             <div class="flex items-center justify-between gap-3">
-                <div>
-                    <h2 class="text-base font-bold text-gray-100">Authorized SSH Keys</h2>
-                    <p class="text-xs text-gray-400 mt-0.5">Manage public keys in <code class="text-[#A8C7FA]">/root/.ssh/authorized_keys</code>.</p>
+                <div class="flex items-center gap-2">
+                    <h2 class="text-sm font-bold text-gray-100">Authorized SSH Keys</h2>
+                    {{ info_tip('Authorized SSH Keys', 'Public keys allowed to log into your server without a password (stored in /root/.ssh/authorized_keys).') }}
                 </div>
-                <span class="px-2.5 py-1 rounded-full text-xs font-mono bg-[#111113] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }} key{{ '' if (ssh_keys | length) == 1 else 's' }}</span>
+                <span class="px-2.5 py-0.5 rounded-full text-xs font-mono bg-[#111113] border border-[#2C2C2E] text-[#A8C7FA]">{{ ssh_keys | length }}</span>
             </div>
 
-            <div class="space-y-2.5">
+            <div class="space-y-2">
                 {% for k in ssh_keys %}
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-3">
-                    <div class="min-w-0 space-y-1">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[#111113] border border-[#2C2C2E] rounded-xl px-4 py-2.5">
+                    <div class="min-w-0 space-y-0.5">
                         <div class="flex items-center gap-2 flex-wrap">
                             <span class="text-xs font-mono text-gray-500">#{{ k.index }}</span>
                             <span class="px-2 py-0.5 rounded-md bg-[#1A2B4C] text-[#A8C7FA] font-mono text-[11px] font-semibold">{{ k.type }}</span>
@@ -155,16 +157,17 @@
                     <button type="button" onclick="deleteSshKey({{ k.index }})" class="px-3.5 py-1.5 rounded-lg bg-[#3B1A1A] hover:bg-[#522424] text-[#F28B82] text-xs font-bold transition shrink-0">Delete</button>
                 </div>
                 {% else %}
-                <div class="bg-[#111113] border border-dashed border-[#2C2C2E] rounded-xl px-4 py-6 text-center text-sm text-gray-500">
-                    No authorized SSH keys found yet. Paste a public key below to add one.
+                <div class="bg-[#111113] border border-dashed border-[#2C2C2E] rounded-xl px-4 py-5 text-center text-xs text-gray-500">
+                    No authorized SSH keys added yet.
                 </div>
                 {% endfor %}
             </div>
 
-            <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-3 pt-2 border-t border-[#2C2C2E]">
-                <label class="block text-xs text-gray-400 font-semibold uppercase tracking-wider">Add New SSH Public Key</label>
-                <textarea id="ssh-key-input" rows="2" required placeholder="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI... user@laptop" class="w-full px-4 py-2.5 rounded-xl font-mono text-xs bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
-                <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">+ Add SSH Key</button>
+            <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-2.5 pt-2 border-t border-[#2C2C2E]">
+                <textarea id="ssh-key-input" rows="2" required placeholder="Paste SSH public key (ssh-ed25519 AAAA... user@device)" class="w-full px-3.5 py-2 rounded-xl font-mono text-xs bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
+                <div class="flex justify-end">
+                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">+ Add SSH Key</button>
+                </div>
             </form>
         </div>
     </div>
@@ -172,61 +175,61 @@
 
     <!-- TAB 4: HARDENING & TUNING -->
     {% if active_tab == 'hardening' %}
-    <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+    <div class="max-w-4xl mx-auto grid grid-cols-1 md:grid-cols-2 gap-4">
         <!-- BBR -->
-        <div class="sanaie-card flex flex-col justify-between space-y-4">
-            <div>
-                <div class="flex items-center justify-between">
-                    <h3 class="text-base font-bold text-gray-100">Kernel BBR Optimization</h3>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.bbr == 'enabled' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.bbr | upper }}</span>
+        <div class="material-card p-5 flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Kernel BBR</h3>
+                    {{ info_tip('Kernel BBR', 'Turns on Google TCP BBR congestion control for faster internet speeds and smoother VPN connections on your server.') }}
                 </div>
-                <p class="text-sm text-gray-400 mt-2">Enables Google's TCP BBR congestion control and <code class="font-mono text-[#A8C7FA]">fq</code> qdisc for higher VPS throughput and lower latency.</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {% if hardening.bbr == 'enabled' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.bbr | upper }}</span>
             </div>
-            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling Kernel BBR')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Enable BBR</button>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_bbr' }, 'Enabling Kernel BBR')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-xs sm:text-sm transition">Enable BBR</button>
         </div>
 
         <!-- Fail2Ban -->
-        <div class="sanaie-card flex flex-col justify-between space-y-4">
-            <div>
-                <div class="flex items-center justify-between">
-                    <h3 class="text-base font-bold text-gray-100">Fail2Ban SSH Protection</h3>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.fail2ban == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.fail2ban | upper }}</span>
+        <div class="material-card p-5 flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Fail2Ban</h3>
+                    {{ info_tip('Fail2Ban Protection', 'Automatically blocks hackers who try to guess your SSH password too many times (bans after 5 failed attempts for 1 hour).') }}
                 </div>
-                <p class="text-sm text-gray-400 mt-2">Automatically bans IPs attempting SSH brute-force attacks (5 retries → 1h ban on active SSH port).</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {% if hardening.fail2ban == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.fail2ban | upper }}</span>
             </div>
-            <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Configuring Fail2Ban')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Install / Enable Fail2Ban</button>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'install_fail2ban' }, 'Configuring Fail2Ban')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-xs sm:text-sm transition">Install / Enable Fail2Ban</button>
         </div>
 
         <!-- UFW Firewall -->
-        <div class="sanaie-card flex flex-col justify-between space-y-4">
-            <div>
-                <div class="flex items-center justify-between">
-                    <h3 class="text-base font-bold text-gray-100">UFW Firewall</h3>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold {% if hardening.ufw == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.ufw | upper }}</span>
+        <div class="material-card p-5 flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">UFW Firewall</h3>
+                    {{ info_tip('UFW Firewall', 'Blocks unwanted incoming traffic while automatically keeping your active SSH, Web Panel, and installed VPN ports safely open.') }}
                 </div>
-                <p class="text-sm text-gray-400 mt-2">Enables UFW with deny-incoming defaults while safely allowing your active SSH, Web Panel, OpenVPN &amp; WireGuard ports first.</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold shrink-0 {% if hardening.ufw == 'active' %}bg-[#14331C] text-[#81C995]{% else %}bg-[#2C2C2E] text-gray-300{% endif %}">{{ hardening.ufw | upper }}</span>
             </div>
-            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Configuring UFW Firewall')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-sm transition">Enable Anti-Lockout UFW</button>
+            <button type="button" onclick="triggerEssentialsAction({ action: 'enable_ufw' }, 'Configuring UFW Firewall')" class="w-full py-2.5 rounded-xl bg-[#1A2B4C] hover:bg-[#233963] text-[#A8C7FA] font-semibold text-xs sm:text-sm transition">Enable Firewall</button>
         </div>
 
         <!-- Swap Manager -->
-        <div class="sanaie-card flex flex-col justify-between space-y-4">
-            <div>
-                <div class="flex items-center justify-between">
-                    <h3 class="text-base font-bold text-gray-100">Swap File Manager</h3>
-                    <span class="px-2.5 py-0.5 rounded-full text-xs font-mono font-semibold bg-[#1C1C1E] border border-[#2C2C2E] text-[#A8C7FA]">{{ hardening.swap }}</span>
+        <div class="material-card p-5 flex flex-col justify-between gap-4">
+            <div class="flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2 min-w-0">
+                    <h3 class="text-sm font-bold text-gray-100 truncate">Swap File</h3>
+                    {{ info_tip('Swap Memory', 'Creates extra virtual memory on disk so your server does not crash when RAM gets full.') }}
                 </div>
-                <p class="text-sm text-gray-400 mt-2">Create or resize a persistent <code class="font-mono">/swapfile</code> to prevent out-of-memory kills on low-RAM VPS instances.</p>
+                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold shrink-0 bg-[#1C1C1E] border border-[#2C2C2E] text-[#A8C7FA]">{{ hardening.swap }}</span>
             </div>
             <div class="flex items-center gap-2">
-                <select id="swap-size-select" class="px-3 py-2.5 rounded-xl text-sm font-mono">
+                <select id="swap-size-select" class="px-3 py-2 rounded-xl text-xs sm:text-sm font-mono">
                     <option value="1">1 GB</option>
                     <option value="2" selected>2 GB</option>
                     <option value="4">4 GB</option>
                     <option value="8">8 GB</option>
                 </select>
-                <button type="button" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-select').value }, 'Creating swap file')" class="flex-1 py-2.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-sm transition">Create Swap</button>
-                <button type="button" onclick="triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap file')" class="px-3.5 py-2.5 rounded-xl bg-[#3B1A1A] hover:bg-[#4F2222] text-[#F28B82] font-semibold text-sm transition">Remove</button>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'create_swap', size: document.getElementById('swap-size-select').value }, 'Creating swap file')" class="flex-1 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs sm:text-sm transition">Create</button>
+                <button type="button" onclick="triggerEssentialsAction({ action: 'remove_swap' }, 'Removing swap file')" class="px-3.5 py-2 rounded-xl bg-[#3B1A1A] hover:bg-[#4F2222] text-[#F28B82] font-semibold text-xs sm:text-sm transition">Remove</button>
             </div>
         </div>
     </div>
@@ -235,7 +238,12 @@
 
 <script>
     function showEssAlert(msg, isError) {
+        if (typeof window.bfToast === 'function') {
+            window.bfToast(msg, isError ? 'error' : 'success');
+            return;
+        }
         const el = document.getElementById('ess-alert');
+        if (!el) return;
         el.textContent = msg;
         el.className = isError
             ? 'px-4 py-3 rounded-xl text-sm font-medium bg-red-900/50 border border-red-500 text-red-200'
@@ -256,7 +264,7 @@
                 return;
             }
             if (typeof forceOpenTerminal === 'function') forceOpenTerminal();
-            showEssAlert(okMsg + ' — streaming live output in Deployment Terminal below.', false);
+            showEssAlert(okMsg + ' — streaming output below.', false);
         } catch (err) {
             showEssAlert('Request failed: ' + err, true);
         }

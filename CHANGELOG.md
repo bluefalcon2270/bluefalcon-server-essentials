@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.8] - 2026-12-17
+### Changed
+- **Minimal UI with Plain-English Info (`ⓘ`) Popovers (`essentials.html`):** Removed distracting technical paragraphs and redundant labels (`Current Port`, `PasswordAuthentication — YES`, etc.), replacing them with sleek hover/tap `ⓘ` info popovers beside each heading and routing all alerts through Panel Core's global floating toasts.
+
 ## [v1.7] - 2026-12-16
 ### Added
 - **AmneziaWG Anti-Lockout UFW Guard (`core/actions.sh`):** Automatically allows the active BlueFalcon Server AmneziaWG UDP port before enabling UFW.

@@ -71,11 +71,11 @@ def test_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     )
     assert setup.status_code == 302
 
-    # Sidebar renders both Essentials tab and persistent "+" Add Module button
+    # Sidebar renders both Essentials tab and persistent "+" Add Tools button
     dash = client.get("/dashboard")
     assert dash.status_code == 200
     assert b"Essentials" in dash.data
-    assert b"Add Module" in dash.data
+    assert b"Add Tools" in dash.data
 
     # All 4 Essentials tabs render 200 extending Panel Core's base.html
     for tab in ("update", "packages", "ssh", "hardening"):
@@ -83,6 +83,8 @@ def test_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
         assert res.status_code == 200
         assert b"Server Essentials" in res.data
         assert b"Deployment Terminal" in res.data
+        assert b"bf-info-tip" in res.data
+        assert b"Anti-lockout:" not in res.data
 
     # Status API returns structured JSON
     st = client.get("/essentials/api/status")
