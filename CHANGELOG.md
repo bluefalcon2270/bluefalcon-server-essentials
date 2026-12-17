@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.14] - 2026-12-17
+### Changed
+- **Symmetric Living `Installed` & `Missing` Stat Pills (`panel_plugin/templates/essentials.html`):** Replaced uneven status chips in `System & Packages` with centered, equal-width/equal-height interactive stat pills featuring pulsing status dots and vivid tabular counts on both desktop and mobile.
+
 ## [v1.13] - 2026-12-17
 ### Changed
 - **Single-Row Sub-Tabs & Global 4-Style Mobile Toolbar (`panel_plugin/templates/essentials.html`):** Switched top tabs (`System & Packages`, `SSH Settings`, `Hardening & Tuning`) to single-row `.bf-subtabs`, hooked `System & Packages` actions (`Select Missing`, `Select All`, `Clear`, `Apply Selected`) into the global `.bf-action-bar` previewer, and made `+ Add SSH Key` symmetric full-width on mobile.

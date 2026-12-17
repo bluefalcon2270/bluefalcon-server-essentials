@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.13
+# Version: v1.14
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 

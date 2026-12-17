@@ -109,6 +109,74 @@
         border-radius: 999px;
         background: #81C995;
     }
+    /* Symmetric Centered Living Stat Pills (Installed & Missing) */
+    .ess-stat-pair {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px;
+        width: 100%;
+        max-width: 340px;
+        margin-left: auto;
+        margin-right: auto;
+    }
+    .ess-stat-pill {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 8px;
+        height: 40px;
+        padding: 0 14px;
+        border-radius: 13px;
+        font-size: 12px;
+        font-weight: 700;
+        cursor: pointer;
+        user-select: none;
+        transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    }
+    .ess-stat-pill:hover {
+        transform: translateY(-1px);
+    }
+    .ess-stat-pill.is-inst {
+        background: rgba(20, 83, 45, 0.36);
+        border: 1px solid rgba(52, 211, 153, 0.38);
+        color: #A7F3D0;
+        box-shadow: 0 4px 16px rgba(16, 185, 129, 0.12);
+    }
+    .ess-stat-pill.is-miss {
+        background: rgba(127, 29, 29, 0.34);
+        border: 1px solid rgba(248, 113, 113, 0.38);
+        color: #FECACA;
+        box-shadow: 0 4px 16px rgba(239, 68, 68, 0.12);
+    }
+    .ess-stat-pill.is-miss-zero {
+        background: var(--bf-surface-2, rgba(255, 255, 255, 0.04));
+        border: 1px solid var(--bf-border, rgba(255, 255, 255, 0.12));
+        color: var(--bf-text-muted, #A1A1AA);
+        box-shadow: none;
+    }
+    html[data-mode="light"] .ess-stat-pill.is-inst {
+        background: #DCFCE7;
+        border-color: #86EFAC;
+        color: #166534;
+    }
+    html[data-mode="light"] .ess-stat-pill.is-miss {
+        background: #FEE2E2;
+        border-color: #FCA5A5;
+        color: #991B1B;
+    }
+    .ess-stat-num {
+        font-size: 15px;
+        font-weight: 800;
+        font-variant-numeric: tabular-nums;
+        line-height: 1;
+    }
+    .ess-stat-lbl {
+        font-size: 11px;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        opacity: 0.85;
+    }
     @media (max-width: 639px) {
         .ess-pkg-table { table-layout: fixed; width: 100%; }
         .ess-pkg-table th,
@@ -160,22 +228,9 @@
     {% set missing_cnt = (packages | length) - installed_cnt %}
     <div class="material-card p-5 space-y-4">
         <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
-            <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0">
-                <div class="flex items-center gap-2">
-                    <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
-                    {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
-                </div>
-                <div class="bf-meta-strip">
-                    <span class="bf-meta-chip is-ok">
-                        <span class="bf-meta-dot bg-[#81C995]"></span>
-                        <span class="bf-meta-k">Installed</span>
-                        <span class="bf-meta-v">{{ installed_cnt }}</span>
-                    </span>
-                    <span class="bf-meta-chip {{ 'is-off' if missing_cnt > 0 else '' }}">
-                        <span class="bf-meta-k">Missing</span>
-                        <span class="bf-meta-v">{{ missing_cnt }}</span>
-                    </span>
-                </div>
+            <div class="flex items-center gap-2">
+                <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
+                {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
             </div>
 
             <div class="bf-action-bar">
@@ -199,6 +254,20 @@
                     </button>
                 </div>
             </div>
+        </div>
+
+        <!-- Centered Symmetric Living Stat Pills (Equal Size on Desktop & Mobile) -->
+        <div class="ess-stat-pair">
+            <button type="button" onclick="essSelectMode('all')" class="ess-stat-pill is-inst" title="Click to select all packages">
+                <span class="bf-pulse-dot is-live"></span>
+                <span class="ess-stat-lbl">Installed</span>
+                <span class="ess-stat-num">{{ installed_cnt }}</span>
+            </button>
+            <button type="button" onclick="essSelectMode('missing')" class="ess-stat-pill {{ 'is-miss' if missing_cnt > 0 else 'is-miss-zero' }}" title="Click to select missing packages">
+                <span class="bf-pulse-dot {{ 'is-off' if missing_cnt > 0 else '' }}" {% if missing_cnt == 0 %}style="background:#71717A;"{% endif %}></span>
+                <span class="ess-stat-lbl">Missing</span>
+                <span class="ess-stat-num">{{ missing_cnt }}</span>
+            </button>
         </div>
 
         <!-- Unified Clean Table List (System Update + Upgrade + Selectable Packages) -->
