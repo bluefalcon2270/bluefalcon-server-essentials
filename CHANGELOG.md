@@ -1,5 +1,12 @@
 # Changelog
 
+## [v1.13] - 2026-12-17
+### Changed
+- **Single-Row Sub-Tabs & Global 4-Style Mobile Toolbar (`panel_plugin/templates/essentials.html`):** Switched top tabs (`System & Packages`, `SSH Settings`, `Hardening & Tuning`) to single-row `.bf-subtabs`, hooked `System & Packages` actions (`Select Missing`, `Select All`, `Clear`, `Apply Selected`) into the global `.bf-action-bar` previewer, and made `+ Add SSH Key` symmetric full-width on mobile.
+
+### Fixed
+- **Zero Mobile Table Clipping (`panel_plugin/templates/essentials.html`):** Applied fixed column widths and compact mobile padding on `.ess-pkg-table` so `Checkbox | Item | Status` fits 100% inside narrow phone screens without clipping `System` / `Installed` / `Missing` badges.
+
 ## [v1.12] - 2026-12-17
 ### Fixed
 - **Pixel-Exact Swap Slider Alignment (`panel_plugin/templates/essentials.html`):** Aligned `1G`–`8G` tick marks using exact 7-interval percentage offsets inset by half the thumb diameter (`9px`), added an active blue progress track fill, and removed the focus border outline around the range track.

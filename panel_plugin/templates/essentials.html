@@ -109,21 +109,45 @@
         border-radius: 999px;
         background: #81C995;
     }
+    @media (max-width: 639px) {
+        .ess-pkg-table { table-layout: fixed; width: 100%; }
+        .ess-pkg-table th,
+        .ess-pkg-table td {
+            padding: 0.6rem 0.45rem !important;
+        }
+        .ess-pkg-table th:first-child,
+        .ess-pkg-table td:first-child {
+            width: 34px;
+            padding-left: 0.65rem !important;
+            padding-right: 0.25rem !important;
+        }
+        .ess-pkg-table th:last-child,
+        .ess-pkg-table td:last-child {
+            width: 82px;
+            padding-right: 0.65rem !important;
+        }
+        .ess-pkg-table td.ess-pkg-name-cell {
+            white-space: normal !important;
+            overflow: hidden;
+        }
+    }
 </style>
 
 <div class="w-full space-y-5">
-    <!-- Sub-Navigation Tabs (3 Clean Tabs) -->
-    <div class="flex flex-wrap items-center justify-center gap-2 border-b border-[#2C2C2E] pb-3">
-        {% set tabs = [
-            ('system', 'System & Packages'),
-            ('ssh', 'SSH Settings'),
-            ('hardening', 'Hardening & Tuning')
-        ] %}
-        {% for key, label in tabs %}
-        <a href="/essentials/?tab={{ key }}" class="px-4 py-1.5 rounded-full text-sm transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
-            {{ label }}
-        </a>
-        {% endfor %}
+    <!-- Sub-Navigation Tabs (Always Single-Row on Mobile & Desktop) -->
+    <div class="bf-subtabs-wrap">
+        <div class="bf-subtabs">
+            {% set tabs = [
+                ('system', 'System & Packages'),
+                ('ssh', 'SSH Settings'),
+                ('hardening', 'Hardening & Tuning')
+            ] %}
+            {% for key, label in tabs %}
+            <a href="/essentials/?tab={{ key }}" class="bf-subtab-btn transition {% if active_tab == key %}font-semibold bg-[#1A2B4C] text-[#A8C7FA]{% else %}font-medium text-gray-400 hover:bg-[#1F1F22]{% endif %}">
+                {{ label }}
+            </a>
+            {% endfor %}
+        </div>
     </div>
 
     <div id="ess-alert" class="hidden px-4 py-3 rounded-xl text-sm font-medium"></div>
@@ -135,8 +159,8 @@
     {% set installed_cnt = packages | selectattr('installed') | list | length %}
     {% set missing_cnt = (packages | length) - installed_cnt %}
     <div class="material-card p-5 space-y-4">
-        <div class="flex flex-wrap items-center justify-between gap-3">
-            <div class="flex flex-wrap items-center gap-2.5">
+        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2.5 min-w-0">
                 <div class="flex items-center gap-2">
                     <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
                     {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
@@ -154,15 +178,22 @@
                 </div>
             </div>
 
-            <div class="flex flex-wrap items-center gap-2">
-                <button type="button" onclick="essSelectMode('missing')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Missing</button>
-                <button type="button" onclick="essSelectMode('all')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select All</button>
-                <button type="button" onclick="essSelectMode('none')" class="px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
-                <div data-ess-act="install_selected,update_system">
-                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
+            <div class="bf-action-bar">
+                <div class="bf-bar-sec-wrap">
+                    <button type="button" class="bf-bar-more-btn" aria-expanded="false" aria-label="Selection actions" title="Selection actions">
+                        <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
+                    </button>
+                    <div class="bf-bar-sec-group">
+                        <button type="button" onclick="essSelectMode('missing')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select Missing</button>
+                        <button type="button" onclick="essSelectMode('all')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-300 transition">Select All</button>
+                        <button type="button" onclick="essSelectMode('none')" class="bf-bar-sec px-3 py-1.5 rounded-xl bg-[#1F1F24] hover:bg-[#2C2C32] border border-[#2C2C2E] text-xs font-semibold text-gray-400 transition">Clear</button>
+                    </div>
+                </div>
+                <div data-ess-act="install_selected,update_system" class="bf-bar-primary-wrap">
+                    <button type="button" id="ess-install-sel-btn" onclick="installSelectedPackages()" class="ess-normal-btn bf-bar-primary px-4 py-1.5 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">
                         Apply Selected (<span class="ess-sel-count">0</span>)
                     </button>
-                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy hidden">
+                    <button type="button" onclick="bfCancelTerminalTask(event)" class="ess-busy-btn bf-btn-busy bf-bar-primary hidden">
                         <span class="bf-busy-idle"><svg class="w-3.5 h-3.5 animate-spin" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3.5"></circle><path class="opacity-85" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"></path></svg><span class="bf-busy-label">Applying…</span><span class="bf-busy-touch-x">· ✕</span></span>
                         <span class="bf-busy-hover"><svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg><span>Cancel</span></span>
                     </button>
@@ -172,7 +203,7 @@
 
         <!-- Unified Clean Table List (System Update + Upgrade + Selectable Packages) -->
         <div class="overflow-x-auto border border-[#2C2C2E] rounded-xl">
-            <table class="w-full text-left border-collapse text-xs sm:text-sm">
+            <table class="ess-pkg-table w-full text-left border-collapse text-xs sm:text-sm">
                 <thead>
                     <tr class="text-[11px] font-bold uppercase tracking-wider text-gray-400 border-b border-[#2C2C2E]">
                         <th class="py-2.5 px-3.5 w-10"></th>
@@ -187,15 +218,15 @@
                         <td class="py-2.5 px-3.5">
                             <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
                         </td>
-                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
-                            <div class="flex items-center gap-2">
-                                <span>Update Package Lists</span>
-                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip('Update Package Lists', 'Refreshes the list of latest software versions from Linux repositories (apt-get update). Automatically selected whenever you pick a package or upgrade.') }}</span>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">Update Package Lists</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Update Package Lists', 'Refreshes the list of latest software versions from Linux repositories (apt-get update). Automatically selected whenever you pick a package or upgrade.') }}</span>
                             </div>
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Refreshes the list of latest software versions from Linux repositories (recommended before installs).</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">System</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
                         </td>
                     </tr>
 
@@ -204,15 +235,15 @@
                         <td class="py-2.5 px-3.5">
                             <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
                         </td>
-                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
-                            <div class="flex items-center gap-2">
-                                <span>Upgrade System Packages</span>
-                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Installs the latest security patches and updates for all currently installed Linux software safely.') }}</span>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">Upgrade System Packages</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip('Upgrade System Packages', 'Installs the latest security patches and updates for all currently installed Linux software safely.') }}</span>
                             </div>
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">Installs the latest Linux security patches and updates without overwriting your configs.</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[11px] font-semibold">System</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#1A2B4C] text-[#A8C7FA] text-[10.5px] sm:text-[11px] font-semibold">System</span>
                         </td>
                     </tr>
 
@@ -222,18 +253,18 @@
                         <td class="py-2.5 px-3.5">
                             <span class="ess-check"><svg fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg></span>
                         </td>
-                        <td class="py-2.5 px-3 font-semibold text-gray-100 whitespace-nowrap">
-                            <div class="flex items-center gap-2">
-                                <span>{{ pkg.name }}</span>
-                                <span class="sm:hidden" onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
+                        <td class="ess-pkg-name-cell py-2.5 px-3 font-semibold text-gray-100">
+                            <div class="flex items-center gap-1.5 min-w-0">
+                                <span class="truncate">{{ pkg.name }}</span>
+                                <span class="sm:hidden shrink-0" onclick="event.stopPropagation()">{{ info_tip(pkg.name, pkg.desc) }}</span>
                             </div>
                         </td>
                         <td class="py-2.5 px-3 text-xs text-gray-400 hidden sm:table-cell">{{ pkg.desc }}</td>
                         <td class="py-2.5 px-3.5 text-right whitespace-nowrap">
                             {% if pkg.installed %}
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[11px] font-semibold">Installed</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#14331C] text-[#81C995] text-[10.5px] sm:text-[11px] font-semibold">Installed</span>
                             {% else %}
-                            <span class="px-2.5 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[11px] font-semibold">Missing</span>
+                            <span class="px-2 py-0.5 rounded-full bg-[#3B1A1A] text-[#F28B82] text-[10.5px] sm:text-[11px] font-semibold">Missing</span>
                             {% endif %}
                         </td>
                     </tr>
@@ -341,8 +372,8 @@
 
             <form id="ssh-key-add-form" onsubmit="addSshKey(event)" class="space-y-2.5 pt-2 border-t border-[#2C2C2E]">
                 <textarea id="ssh-key-input" rows="2" required placeholder="Paste SSH public key (ssh-ed25519 AAAA... user@device)" class="w-full px-3.5 py-2 rounded-xl bf-code-mono text-xs bg-[#2C2C2E] border border-[#3A3A3C] text-gray-100 outline-none focus:border-[#A8C7FA]"></textarea>
-                <div class="flex justify-end">
-                    <button type="submit" class="px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition">+ Add SSH Key</button>
+                <div class="flex sm:justify-end">
+                    <button type="submit" class="w-full sm:w-auto px-4 py-2 rounded-xl bg-[#A8C7FA] hover:bg-[#8AB4F8] text-[#0F0F11] font-bold text-xs transition h-[38px] text-center">+ Add SSH Key</button>
                 </div>
             </form>
         </div>
