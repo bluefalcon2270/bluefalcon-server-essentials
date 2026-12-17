@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Uninstaller
-# Version: v1.11
+# Version: v1.12
 # ==============================================================================
 
 set -uo pipefail
@@ -15,7 +15,7 @@ readonly RED='\033[0;31m'
 readonly BOLD_BLUE='\033[1;34m'
 readonly NC='\033[0m'
 
-ESS_VERSION="v1.11"
+ESS_VERSION="v1.12"
 [[ -f "${INSTALL_DIR}/VERSION" ]] && ESS_VERSION="$(tr -d '[:space:]' < "${INSTALL_DIR}/VERSION")"
 
 has_tty() {

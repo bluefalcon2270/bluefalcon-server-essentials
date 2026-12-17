@@ -40,16 +40,24 @@
         background: rgba(0, 122, 255, 0.07);
     }
 
-    /* Custom Swap Size Slider (1–8 GB) */
+    /* Custom Swap Size Slider (1–8 GB — Pixel-Exact 7-Interval Tick Alignment) */
     .ess-swap-slider {
         -webkit-appearance: none;
         appearance: none;
         width: 100%;
         height: 6px;
-        border-radius: 999px;
-        background: var(--bf-surface-3, rgba(255, 255, 255, 0.12));
-        outline: none;
+        border-radius: 999px !important;
+        padding: 0 !important;
+        border: none !important;
+        box-shadow: none !important;
+        background: var(--bf-surface-3, rgba(255, 255, 255, 0.14));
+        outline: none !important;
         cursor: pointer;
+    }
+    .ess-swap-slider:focus {
+        border: none !important;
+        box-shadow: none !important;
+        outline: none !important;
     }
     .ess-swap-slider::-webkit-slider-thumb {
         -webkit-appearance: none;
@@ -74,19 +82,23 @@
         cursor: pointer;
     }
     .ess-swap-ticks {
-        display: grid;
-        grid-template-columns: repeat(8, 1fr);
-        margin-top: 6px;
+        position: relative;
+        height: 24px;
+        margin: 8px 9px 0 9px;
         font-size: 11px;
         font-weight: 600;
         color: var(--bf-text-dim, #71717A);
     }
     .ess-swap-tick {
+        position: absolute;
+        top: 0;
+        transform: translateX(-50%);
         display: flex;
         flex-direction: column;
         align-items: center;
         gap: 2px;
         cursor: pointer;
+        user-select: none;
         transition: color 0.14s ease;
     }
     .ess-swap-tick:hover { color: var(--bf-text, #F5F5F7); }
@@ -519,7 +531,7 @@
                     <input id="swap-size-slider" type="range" min="1" max="8" step="1" value="{{ initial_swap }}" oninput="onSwapSliderChange(this.value)" class="ess-swap-slider" aria-label="Swap size in GB">
                     <div class="ess-swap-ticks">
                         {% for gb in range(1, 9) %}
-                        <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" onclick="setSwapSlider({{ gb }})">
+                        <span class="ess-swap-tick {{ 'is-picked' if gb == initial_swap else '' }}" data-gb="{{ gb }}" style="left: {{ '%.4f' % (((gb - 1) / 7) * 100) }}%;" onclick="setSwapSlider({{ gb }})">
                             <span>{{ gb }}G</span>
                             {% if hardening.swap_active and gb == hardening.swap_gb %}
                             <span class="ess-swap-cur-dot" title="Current swap size"></span>
@@ -612,6 +624,11 @@
 
     function onSwapSliderChange(val) {
         const gb = Math.max(1, Math.min(8, parseInt(val, 10) || 2));
+        const pct = ((gb - 1) / 7) * 100;
+        const sl = document.getElementById('swap-size-slider');
+        if (sl) {
+            sl.style.background = `linear-gradient(to right, var(--bf-accent, #38BDF8) 0%, var(--bf-accent, #38BDF8) ${pct}%, var(--bf-surface-3, rgba(255,255,255,0.14)) ${pct}%, var(--bf-surface-3, rgba(255,255,255,0.14)) 100%)`;
+        }
         const valEl = document.getElementById('swap-slider-val');
         const btn = document.getElementById('swap-apply-btn');
         if (valEl) valEl.textContent = `${gb} GB`;
@@ -798,6 +815,10 @@
     // Default missing packages (+ auto Update Package Lists) on load
     if (document.getElementById('ess-install-sel-btn')) {
         essSelectMode('missing');
+    }
+    const initSwapSlider = document.getElementById('swap-size-slider');
+    if (initSwapSlider) {
+        onSwapSliderChange(initSwapSlider.value);
     }
 </script>
 {% endblock %}

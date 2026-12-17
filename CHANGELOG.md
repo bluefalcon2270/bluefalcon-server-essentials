@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.12] - 2026-12-17
+### Fixed
+- **Pixel-Exact Swap Slider Alignment (`panel_plugin/templates/essentials.html`):** Aligned `1G`–`8G` tick marks using exact 7-interval percentage offsets inset by half the thumb diameter (`9px`), added an active blue progress track fill, and removed the focus border outline around the range track.
+
 ## [v1.11] - 2026-12-17
 ### Changed
 - **Single-Row `SSH Access` with Dual Apply (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Moved `Apply` to the far right (`SSH Port | SSH Username | Apply`) and updated it to save both the SSH port and the active SSH username cleanly (creating the Linux sudo user and syncing authorized keys if needed).
