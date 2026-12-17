@@ -109,32 +109,27 @@
         border-radius: 999px;
         background: #81C995;
     }
-    /* Symmetric Centered Living Stat Pills (Installed & Missing) */
+    /* Static Non-Clickable Inline Stat Badges (Installed & Missing) */
     .ess-stat-pair {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 10px;
-        width: 100%;
-        max-width: 340px;
-        margin-left: auto;
-        margin-right: auto;
-    }
-    .ess-stat-pill {
-        display: flex;
+        display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 8px;
-        height: 40px;
-        padding: 0 14px;
-        border-radius: 13px;
-        font-size: 12px;
-        font-weight: 700;
-        cursor: pointer;
-        user-select: none;
-        transition: transform 0.16s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+        flex-wrap: wrap;
     }
-    .ess-stat-pill:hover {
-        transform: translateY(-1px);
+    .ess-stat-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 11px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 700;
+        cursor: default;
+        user-select: none;
+        pointer-events: none;
     }
     .ess-stat-pill.is-inst {
         background: rgba(20, 83, 45, 0.36);
@@ -165,7 +160,7 @@
         color: #991B1B;
     }
     .ess-stat-num {
-        font-size: 15px;
+        font-size: 13px;
         font-weight: 800;
         font-variant-numeric: tabular-nums;
         line-height: 1;
@@ -227,13 +222,27 @@
     {% set installed_cnt = packages | selectattr('installed') | list | length %}
     {% set missing_cnt = (packages | length) - installed_cnt %}
     <div class="material-card p-5 space-y-4">
-        <div class="flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div class="grid grid-cols-1 md:grid-cols-[1fr_auto_1fr] items-center gap-3">
             <div class="flex items-center gap-2">
                 <h2 class="text-sm sm:text-base font-bold text-gray-100">System &amp; Packages</h2>
                 {{ info_tip('System & Packages', 'Select system actions or packages to install. Selecting any package or upgrade automatically checks Update Package Lists so you always fetch the latest versions (you can uncheck it anytime).') }}
             </div>
 
-            <div class="bf-action-bar">
+            <!-- Centered Static Status Counters (Installed & Missing) -->
+            <div class="ess-stat-pair justify-self-start md:justify-self-center" aria-label="Package summary">
+                <span class="ess-stat-pill is-inst">
+                    <span class="bf-pulse-dot is-live"></span>
+                    <span class="ess-stat-lbl">Installed</span>
+                    <span class="ess-stat-num">{{ installed_cnt }}</span>
+                </span>
+                <span class="ess-stat-pill {{ 'is-miss' if missing_cnt > 0 else 'is-miss-zero' }}">
+                    <span class="bf-pulse-dot {{ 'is-off' if missing_cnt > 0 else '' }}" {% if missing_cnt == 0 %}style="background:#71717A;"{% endif %}></span>
+                    <span class="ess-stat-lbl">Missing</span>
+                    <span class="ess-stat-num">{{ missing_cnt }}</span>
+                </span>
+            </div>
+
+            <div class="bf-action-bar is-compact md:justify-self-end">
                 <div class="bf-bar-sec-wrap">
                     <button type="button" class="bf-bar-more-btn" aria-expanded="false" aria-label="Selection actions" title="Selection actions">
                         <svg class="w-4 h-4" fill="currentColor" viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>
@@ -254,20 +263,6 @@
                     </button>
                 </div>
             </div>
-        </div>
-
-        <!-- Centered Symmetric Living Stat Pills (Equal Size on Desktop & Mobile) -->
-        <div class="ess-stat-pair">
-            <button type="button" onclick="essSelectMode('all')" class="ess-stat-pill is-inst" title="Click to select all packages">
-                <span class="bf-pulse-dot is-live"></span>
-                <span class="ess-stat-lbl">Installed</span>
-                <span class="ess-stat-num">{{ installed_cnt }}</span>
-            </button>
-            <button type="button" onclick="essSelectMode('missing')" class="ess-stat-pill {{ 'is-miss' if missing_cnt > 0 else 'is-miss-zero' }}" title="Click to select missing packages">
-                <span class="bf-pulse-dot {{ 'is-off' if missing_cnt > 0 else '' }}" {% if missing_cnt == 0 %}style="background:#71717A;"{% endif %}></span>
-                <span class="ess-stat-lbl">Missing</span>
-                <span class="ess-stat-num">{{ missing_cnt }}</span>
-            </button>
         </div>
 
         <!-- Unified Clean Table List (System Update + Upgrade + Selectable Packages) -->

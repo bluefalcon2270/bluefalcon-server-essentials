@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.17] - 2026-12-18
+### Changed
+- **System & Packages Header (`panel_plugin/templates/essentials.html`):** Converted `Installed` and `Missing` pills into static non-clickable status counters centered on the same row as the `System & Packages` title, and grouped `Select Missing` / `Select All` / `Clear` into the compact `⋯` menu beside `Apply Selected` on both desktop and mobile (matching the phone layout).
+
 ## [v1.16] - 2026-12-17
 ### Changed
 - **Local Workspace Layout:** Updated `.agents/AGENTS.md` and `tests/test_essentials_plugin.py` sibling `Panel` path to match `d:\Dev\Github\BlueFalcon\10- Server Suite\`.
