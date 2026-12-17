@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ==============================================================================
 # BlueFalcon Server Essentials — Shared Core Engine
-# Version: v1.7
+# Version: v1.9
 # Invoked by both cli.sh (bf-essentials) and panel_plugin/routes.py.
 # ==============================================================================
 
@@ -125,6 +125,57 @@ action_install_docker() {
     apt-get install -y docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin
     systemctl enable --now docker 2>/dev/null || true
     echo -e "${GREEN}[✔]${NC} Docker Engine & Compose installed."
+}
+
+action_install_selected() {
+    echo -e "${BOLD_BLUE}=== Installing Selected Packages ===${NC}"
+    export DEBIAN_FRONTEND=noninteractive
+    dpkg --configure -a || true
+
+    local want_docker=0
+    local to_install=()
+    local raw_pkg allowed ok
+    for raw_pkg in "$@"; do
+        if [[ "${raw_pkg}" == "docker" ]]; then
+            want_docker=1
+            continue
+        fi
+        ok=0
+        for allowed in "${ESSENTIAL_PACKAGES[@]}"; do
+            if [[ "${raw_pkg}" == "${allowed}" ]]; then
+                ok=1
+                break
+            fi
+        done
+        if (( ok == 1 )); then
+            if is_pkg_installed "${raw_pkg}"; then
+                echo -e "  ${GREEN}[✔]${NC} ${raw_pkg} (already installed)"
+            else
+                to_install+=("${raw_pkg}")
+            fi
+        else
+            echo -e "  ${YELLOW}[!] Skipping unknown package: ${raw_pkg}${NC}"
+        fi
+    done
+
+    if (( ${#to_install[@]} > 0 )); then
+        echo ""
+        echo -e "${CYAN}[*]${NC} Installing: ${to_install[*]}"
+        apt-get update -y
+        apt-get install -y "${to_install[@]}"
+    fi
+
+    if (( want_docker == 1 )); then
+        echo ""
+        if is_docker_installed; then
+            echo -e "  ${GREEN}[✔]${NC} Docker Engine & Compose (already installed)"
+        else
+            action_install_docker
+        fi
+    fi
+
+    echo ""
+    echo -e "${GREEN}[✔] Selected packages installation finished!${NC}"
 }
 
 action_install_packages() {
@@ -352,7 +403,19 @@ EOF
     fi
 }
 
+action_disable_bbr() {
+    echo -e "${CYAN}[*]${NC} Disabling Kernel BBR (reverting to cubic)..."
+    rm -f "${BBR_SYSCTL_FILE}"
+    sysctl -w net.ipv4.tcp_congestion_control=cubic >/dev/null 2>&1 || true
+    sysctl --system >/dev/null 2>&1 || true
+    local active_cc
+    active_cc="$(sysctl -n net.ipv4.tcp_congestion_control 2>/dev/null || echo 'cubic')"
+    echo -e "${GREEN}[✔]${NC} Kernel congestion control set to ${active_cc}."
+}
+
 action_install_fail2ban() {
+    local maxretry="${1:-5}"
+    local bantime="${2:-1h}"
     echo -e "${CYAN}[*]${NC} Installing & configuring Fail2Ban for SSH protection..."
     export DEBIAN_FRONTEND=noninteractive
     apt-get update -y
@@ -366,13 +429,64 @@ action_install_fail2ban() {
 enabled = true
 port = ${ssh_port}
 backend = systemd
-maxretry = 5
-bantime = 1h
+maxretry = ${maxretry}
+bantime = ${bantime}
 findtime = 10m
 EOF
     systemctl enable --now fail2ban
     systemctl restart fail2ban
-    echo -e "${GREEN}[✔]${NC} Fail2Ban enabled and protecting SSH port ${ssh_port}."
+    echo -e "${GREEN}[✔]${NC} Fail2Ban enabled on SSH port ${ssh_port} (maxretry=${maxretry}, bantime=${bantime})."
+}
+
+action_config_fail2ban() {
+    local maxretry="${1:-5}"
+    local bantime="${2:-1h}"
+    local ssh_port
+    ssh_port="$(get_ssh_value "port" "22")"
+    mkdir -p /etc/fail2ban/jail.d
+    cat > "${F2B_JAIL_FILE}" <<EOF
+[sshd]
+enabled = true
+port = ${ssh_port}
+backend = systemd
+maxretry = ${maxretry}
+bantime = ${bantime}
+findtime = 10m
+EOF
+    systemctl restart fail2ban 2>/dev/null || true
+    echo -e "${GREEN}[✔]${NC} Fail2Ban settings updated (maxretry=${maxretry}, bantime=${bantime})."
+}
+
+action_toggle_fail2ban() {
+    local mode="${1:-restart}"
+    case "${mode}" in
+        start)
+            systemctl enable --now fail2ban
+            echo -e "${GREEN}[✔]${NC} Fail2Ban started."
+            ;;
+        stop)
+            systemctl stop fail2ban
+            echo -e "${GREEN}[✔]${NC} Fail2Ban stopped."
+            ;;
+        restart)
+            systemctl restart fail2ban
+            echo -e "${GREEN}[✔]${NC} Fail2Ban restarted."
+            ;;
+        *)
+            echo -e "${RED}[✖] Invalid Fail2Ban mode: ${mode}${NC}"
+            return 1
+            ;;
+    esac
+}
+
+action_uninstall_fail2ban() {
+    echo -e "${CYAN}[*]${NC} Removing Fail2Ban..."
+    export DEBIAN_FRONTEND=noninteractive
+    systemctl stop fail2ban 2>/dev/null || true
+    systemctl disable fail2ban 2>/dev/null || true
+    rm -f "${F2B_JAIL_FILE}"
+    apt-get remove -y fail2ban || true
+    echo -e "${GREEN}[✔]${NC} Fail2Ban removed."
 }
 
 action_enable_ufw() {
@@ -450,6 +564,43 @@ action_enable_ufw() {
     echo -e "${GREEN}[✔]${NC} UFW firewall is now active."
 }
 
+action_disable_ufw() {
+    echo -e "${CYAN}[*]${NC} Disabling UFW Firewall..."
+    ufw --force disable
+    echo -e "${GREEN}[✔]${NC} UFW firewall disabled."
+}
+
+action_reload_ufw() {
+    echo -e "${CYAN}[*]${NC} Reloading UFW Firewall..."
+    ufw reload
+    echo -e "${GREEN}[✔]${NC} UFW firewall reloaded."
+}
+
+action_ufw_allow() {
+    local port="${1:-}"
+    local proto="${2:-tcp}"
+    if [[ ! "${port}" =~ ^[0-9]+$ ]] || (( port < 1 || port > 65535 )); then
+        echo -e "${RED}[✖] Invalid port: ${port}${NC}"
+        return 1
+    fi
+    if [[ "${proto}" == "any" ]]; then
+        ufw allow "${port}" comment "Added via BlueFalcon Essentials"
+    else
+        ufw allow "${port}/${proto}" comment "Added via BlueFalcon Essentials"
+    fi
+    echo -e "${GREEN}[✔]${NC} Allowed port ${port}/${proto} in UFW."
+}
+
+action_ufw_delete() {
+    local rule_num="${1:-}"
+    if [[ ! "${rule_num}" =~ ^[0-9]+$ ]] || (( rule_num < 1 )); then
+        echo -e "${RED}[✖] Invalid rule number: ${rule_num}${NC}"
+        return 1
+    fi
+    ufw --force delete "${rule_num}"
+    echo -e "${GREEN}[✔]${NC} Deleted UFW rule #${rule_num}."
+}
+
 action_create_swap() {
     local size_gb="${1:-2}"
     if [[ ! "${size_gb}" =~ ^(1|2|4|8)$ ]]; then
@@ -499,17 +650,26 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
     cmd="${1:-}"
     shift || true
     case "${cmd}" in
-        update_system)    action_update_system ;;
-        install_packages) action_install_packages ;;
-        ssh_set_port)     action_ssh_set_port "${1:-}" ;;
-        ssh_toggle)       action_ssh_toggle "${1:-}" "${2:-}" ;;
-        enable_bbr)       action_enable_bbr ;;
-        install_fail2ban) action_install_fail2ban ;;
-        enable_ufw)       action_enable_ufw ;;
-        create_swap)      action_create_swap "${1:-2}" ;;
-        remove_swap)      action_remove_swap ;;
+        update_system)       action_update_system ;;
+        install_packages)    action_install_packages ;;
+        install_selected)    action_install_selected "$@" ;;
+        ssh_set_port)        action_ssh_set_port "${1:-}" ;;
+        ssh_toggle)          action_ssh_toggle "${1:-}" "${2:-}" ;;
+        enable_bbr)          action_enable_bbr ;;
+        disable_bbr)         action_disable_bbr ;;
+        install_fail2ban)    action_install_fail2ban "${1:-5}" "${2:-1h}" ;;
+        config_fail2ban)     action_config_fail2ban "${1:-5}" "${2:-1h}" ;;
+        toggle_fail2ban)     action_toggle_fail2ban "${1:-restart}" ;;
+        uninstall_fail2ban)  action_uninstall_fail2ban ;;
+        enable_ufw)          action_enable_ufw ;;
+        disable_ufw)         action_disable_ufw ;;
+        reload_ufw)          action_reload_ufw ;;
+        ufw_allow)           action_ufw_allow "${1:-}" "${2:-tcp}" ;;
+        ufw_delete)          action_ufw_delete "${1:-}" ;;
+        create_swap)         action_create_swap "${1:-2}" ;;
+        remove_swap)         action_remove_swap ;;
         *)
-            echo "Usage: $0 <update_system|install_packages|ssh_set_port|ssh_toggle|enable_bbr|install_fail2ban|enable_ufw|create_swap|remove_swap>"
+            echo "Usage: $0 <action> [args...]"
             exit 1
             ;;
     esac

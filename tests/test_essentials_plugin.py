@@ -77,25 +77,30 @@ def test_plugin_mounts_cleanly_in_panel_core(tmp_path: Path):
     assert b"Essentials" in dash.data
     assert b"Add Tools" in dash.data
 
-    # All 4 Essentials tabs render 200 extending Panel Core's base.html
-    for tab in ("update", "packages", "ssh", "hardening"):
+    # All Essentials tabs (including legacy update/packages aliases) render 200 extending base.html
+    for tab in ("system", "update", "packages", "ssh", "hardening"):
         res = client.get(f"/essentials/?tab={tab}")
         assert res.status_code == 200
-        assert b"Server Essentials" in res.data
+        assert b"Essentials" in res.data
         assert b"Deployment Terminal" in res.data
         assert b"bf-info-tip" in res.data
         assert b"Anti-lockout:" not in res.data
 
-    # Status API returns structured JSON
+    # Status API returns structured JSON with package descriptions and hardening state
     st = client.get("/essentials/api/status")
     assert st.status_code == 200
     data = st.get_json()
     assert len(data["packages"]) >= 17
+    assert all("desc" in p and "id" in p for p in data["packages"])
     assert "port" in data["ssh"]
-    assert {"bbr", "fail2ban", "ufw", "swap"} <= set(data["hardening"].keys())
+    assert {"bbr", "fail2ban", "ufw", "swap", "ufw_rules"} <= set(data["hardening"].keys())
 
-    # Action input validation
+    # Action input validation (including selective packages & hardening params)
     assert client.post("/essentials/api/action", json={"action": "unknown"}).status_code == 400
+    assert client.post("/essentials/api/action", json={"action": "install_selected", "packages": []}).status_code == 400
+    assert client.post("/essentials/api/action", json={"action": "install_selected", "packages": ["evil-pkg"]}).status_code == 400
+    assert client.post("/essentials/api/action", json={"action": "ufw_allow", "port": "99999", "proto": "tcp"}).status_code == 400
+    assert client.post("/essentials/api/action", json={"action": "config_fail2ban", "maxretry": "99", "bantime": "1h"}).status_code == 400
     assert client.post("/essentials/api/action", json={"action": "create_swap", "size": "99"}).status_code == 400
     assert client.post("/essentials/api/action", json={"action": "ssh_set_port", "ssh_port": "99999"}).status_code == 400
     assert client.post("/essentials/api/action", json={"action": "ssh_toggle", "key": "BadKey", "value": "yes"}).status_code == 400

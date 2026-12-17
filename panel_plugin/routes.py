@@ -16,25 +16,27 @@ PLUGIN_DIR = Path(__file__).resolve().parent
 MODULE_DIR = PLUGIN_DIR.parent
 ACTIONS_SCRIPT = MODULE_DIR / "core" / "actions.sh"
 
-ESSENTIAL_PACKAGES = [
-    "curl",
-    "wget",
-    "git",
-    "htop",
-    "unzip",
-    "zip",
-    "nano",
-    "net-tools",
-    "tmux",
-    "screen",
-    "socat",
-    "cron",
-    "ufw",
-    "iptables",
-    "nftables",
-    "qrencode",
-    "dnsutils",
+PACKAGE_CATALOG = [
+    {"id": "curl", "name": "curl", "category": "Networking", "desc": "Downloads files and tests web or API connections from the terminal."},
+    {"id": "wget", "name": "wget", "category": "Networking", "desc": "Simple command-line downloader for scripts, archives, and remote files."},
+    {"id": "dnsutils", "name": "dnsutils", "category": "Networking", "desc": "Provides dig and nslookup to check DNS records and domain resolution."},
+    {"id": "net-tools", "name": "net-tools", "category": "Networking", "desc": "Classic network tools like netstat and ifconfig for checking open ports."},
+    {"id": "socat", "name": "socat", "category": "Networking", "desc": "Relays TCP/UDP traffic and is needed for SSL certificate verification."},
+    {"id": "git", "name": "git", "category": "System & Utilities", "desc": "Clones and updates software repositories directly from GitHub."},
+    {"id": "htop", "name": "htop", "category": "System & Utilities", "desc": "Interactive live monitor for CPU, memory, and running processes."},
+    {"id": "nano", "name": "nano", "category": "System & Utilities", "desc": "Easy beginner-friendly text editor for editing server config files."},
+    {"id": "tmux", "name": "tmux", "category": "System & Utilities", "desc": "Keeps terminal sessions running even if your SSH connection drops."},
+    {"id": "screen", "name": "screen", "category": "System & Utilities", "desc": "Lightweight background terminal multiplexer for long-running tasks."},
+    {"id": "unzip", "name": "unzip", "category": "System & Utilities", "desc": "Extracts .zip archives downloaded to your server."},
+    {"id": "zip", "name": "zip", "category": "System & Utilities", "desc": "Compresses files and folders into .zip backups."},
+    {"id": "cron", "name": "cron", "category": "System & Utilities", "desc": "Runs automatic scheduled tasks like SSL renewals and expiry checks."},
+    {"id": "qrencode", "name": "qrencode", "category": "System & Utilities", "desc": "Generates scannable QR codes right inside the terminal for VPN configs."},
+    {"id": "ufw", "name": "ufw", "category": "Firewall & Routing", "desc": "Easy-to-use firewall that blocks unwanted incoming connections."},
+    {"id": "iptables", "name": "iptables", "category": "Firewall & Routing", "desc": "Core Linux packet filter and NAT engine required by VPN tunnels."},
+    {"id": "nftables", "name": "nftables", "category": "Firewall & Routing", "desc": "Modern Linux firewall and routing backend used on Debian/Ubuntu."},
 ]
+ESSENTIAL_PACKAGES = [p["id"] for p in PACKAGE_CATALOG]
+ALLOWED_SELECT_IDS = set(ESSENTIAL_PACKAGES) | {"docker"}
 
 
 def _run_quick(cmd: list[str]) -> str:
@@ -55,9 +57,26 @@ def _is_pkg_installed(pkg: str) -> bool:
 
 
 def _collect_packages() -> list[dict[str, Any]]:
-    pkgs = [{"name": p, "installed": _is_pkg_installed(p)} for p in ESSENTIAL_PACKAGES]
+    pkgs = [
+        {
+            "id": p["id"],
+            "name": p["name"],
+            "category": p["category"],
+            "desc": p["desc"],
+            "installed": _is_pkg_installed(p["id"]),
+        }
+        for p in PACKAGE_CATALOG
+    ]
     docker_ok = bool(shutil.which("docker")) and _is_pkg_installed("docker-compose-plugin")
-    pkgs.append({"name": "Docker + Compose", "installed": docker_ok})
+    pkgs.append(
+        {
+            "id": "docker",
+            "name": "Docker + Compose",
+            "category": "Containers",
+            "desc": "Runs isolated apps and services inside lightweight Linux containers.",
+            "installed": docker_ok,
+        }
+    )
     return pkgs
 
 
@@ -73,18 +92,55 @@ def _collect_ssh_state() -> dict[str, str]:
     return state
 
 
-def _collect_hardening_state() -> dict[str, str]:
-    cc = _run_quick(["sysctl", "-n", "net.ipv4.tcp_congestion_control"])
-    bbr = "enabled" if cc == "bbr" else (cc or "unavailable")
+def _parse_ufw_rules() -> list[dict[str, str]]:
+    out = _run_quick(["ufw", "status", "numbered"])
+    rules: list[dict[str, str]] = []
+    for line in out.splitlines():
+        m = re.match(r"^\[\s*(\d+)\]\s+(.+?)\s{2,}(ALLOW|DENY|REJECT|LIMIT)\s+\S+\s+(.*)$", line.strip())
+        if m:
+            rules.append(
+                {
+                    "num": m.group(1),
+                    "to": m.group(2).strip(),
+                    "action": m.group(3).strip(),
+                    "from": m.group(4).strip(),
+                }
+            )
+    return rules
 
+
+def _collect_hardening_state() -> dict[str, Any]:
+    cc = _run_quick(["sysctl", "-n", "net.ipv4.tcp_congestion_control"])
+    bbr = "enabled" if cc == "bbr" else (cc or "disabled")
+
+    f2b_banned = 0
     if shutil.which("systemctl") and subprocess.run(
         ["systemctl", "is-active", "--quiet", "fail2ban"], check=False
     ).returncode == 0:
         f2b = "active"
+        f2b_out = _run_quick(["fail2ban-client", "status", "sshd"])
+        m_ban = re.search(r"Currently banned:\s*(\d+)", f2b_out)
+        if m_ban:
+            f2b_banned = int(m_ban.group(1))
     elif _is_pkg_installed("fail2ban"):
         f2b = "inactive"
     else:
         f2b = "not_installed"
+
+    f2b_maxretry = "5"
+    f2b_bantime = "1h"
+    jail_file = Path("/etc/fail2ban/jail.d/bluefalcon-sshd.local")
+    if jail_file.is_file():
+        try:
+            txt = jail_file.read_text(encoding="utf-8", errors="ignore")
+            m_r = re.search(r"(?m)^\s*maxretry\s*=\s*(\S+)", txt)
+            m_b = re.search(r"(?m)^\s*bantime\s*=\s*(\S+)", txt)
+            if m_r:
+                f2b_maxretry = m_r.group(1)
+            if m_b:
+                f2b_bantime = m_b.group(1)
+        except OSError:
+            pass
 
     ufw_out = _run_quick(["ufw", "status"])
     if not shutil.which("ufw"):
@@ -94,13 +150,19 @@ def _collect_hardening_state() -> dict[str, str]:
     else:
         ufw_st = "inactive"
 
+    ufw_rules = _parse_ufw_rules() if ufw_st == "active" else []
+
     swap_total = psutil.swap_memory().total
     swap_str = f"{swap_total / (1024 ** 3):.1f} GB" if swap_total > 0 else "None"
 
     return {
         "bbr": bbr,
         "fail2ban": f2b,
+        "f2b_banned": f2b_banned,
+        "f2b_maxretry": f2b_maxretry,
+        "f2b_bantime": f2b_bantime,
         "ufw": ufw_st,
+        "ufw_rules": ufw_rules,
         "swap": swap_str,
     }
 
@@ -207,9 +269,11 @@ def create_blueprint(app: Flask) -> Blueprint:
     @bp.route("/")
     @login_required
     def index():
-        tab = (request.args.get("tab") or "update").strip().lower()
-        if tab not in {"update", "packages", "ssh", "hardening"}:
-            tab = "update"
+        tab = (request.args.get("tab") or "system").strip().lower()
+        if tab in {"update", "packages"}:
+            tab = "system"
+        if tab not in {"system", "ssh", "hardening"}:
+            tab = "system"
         return render_template(
             "essentials.html",
             active_tab=tab,
@@ -303,27 +367,91 @@ def create_blueprint(app: Flask) -> Blueprint:
         runner = current_app.extensions["bluefalcon"]["runner"]
 
         simple_map = {
-            "update_system": ("System Update & Upgrade", ["bash", str(ACTIONS_SCRIPT), "update_system"]),
-            "install_packages": ("Install Essential Packages & Docker", ["bash", str(ACTIONS_SCRIPT), "install_packages"]),
+            "update_system": ("System Update", ["bash", str(ACTIONS_SCRIPT), "update_system"]),
+            "install_packages": ("Install Missing Packages", ["bash", str(ACTIONS_SCRIPT), "install_packages"]),
             "enable_bbr": ("Enable Kernel BBR", ["bash", str(ACTIONS_SCRIPT), "enable_bbr"]),
-            "install_fail2ban": ("Install & Configure Fail2Ban", ["bash", str(ACTIONS_SCRIPT), "install_fail2ban"]),
-            "enable_ufw": ("Enable UFW Firewall (Anti-Lockout)", ["bash", str(ACTIONS_SCRIPT), "enable_ufw"]),
+            "disable_bbr": ("Disable Kernel BBR", ["bash", str(ACTIONS_SCRIPT), "disable_bbr"]),
+            "uninstall_fail2ban": ("Remove Fail2Ban", ["bash", str(ACTIONS_SCRIPT), "uninstall_fail2ban"]),
+            "enable_ufw": ("Enable UFW Firewall", ["bash", str(ACTIONS_SCRIPT), "enable_ufw"]),
+            "disable_ufw": ("Disable UFW Firewall", ["bash", str(ACTIONS_SCRIPT), "disable_ufw"]),
+            "reload_ufw": ("Reload UFW Firewall", ["bash", str(ACTIONS_SCRIPT), "reload_ufw"]),
             "remove_swap": ("Remove Swap File", ["bash", str(ACTIONS_SCRIPT), "remove_swap"]),
         }
 
+        def _start(title: str, cmd: list[str], act_key: str):
+            try:
+                return runner.start_command(
+                    title=title,
+                    cmd=cmd,
+                    reload_panel_on_success=False,
+                    module_id="essentials",
+                    action=act_key,
+                )
+            except TypeError:
+                return runner.start_command(title=title, cmd=cmd, reload_panel_on_success=False)
+
         if action in simple_map:
             title, cmd = simple_map[action]
-            ok, msg = runner.start_command(title=title, cmd=cmd, reload_panel_on_success=False)
+            ok, msg = _start(title, cmd, action)
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "install_selected":
+            raw_pkgs = payload.get("packages")
+            if not isinstance(raw_pkgs, list) or not raw_pkgs:
+                return jsonify({"ok": False, "error": "Select at least one package to install."}), 400
+            clean_pkgs = [str(p).strip().lower() for p in raw_pkgs if str(p).strip().lower() in ALLOWED_SELECT_IDS]
+            if not clean_pkgs:
+                return jsonify({"ok": False, "error": "No valid packages selected."}), 400
+            ok, msg = _start(
+                f"Install {len(clean_pkgs)} Package(s)",
+                ["bash", str(ACTIONS_SCRIPT), "install_selected", *clean_pkgs],
+                "install_selected",
+            )
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action in {"install_fail2ban", "config_fail2ban"}:
+            maxretry = str(payload.get("maxretry") or "5").strip()
+            bantime = str(payload.get("bantime") or "1h").strip()
+            if not maxretry.isdigit() or not (1 <= int(maxretry) <= 20):
+                return jsonify({"ok": False, "error": "Max retries must be between 1 and 20."}), 400
+            if not re.match(r"^\d+[smhd]$", bantime):
+                return jsonify({"ok": False, "error": "Ban time must look like 10m, 1h, or 24h."}), 400
+            title = "Install Fail2Ban" if action == "install_fail2ban" else "Update Fail2Ban"
+            ok, msg = _start(title, ["bash", str(ACTIONS_SCRIPT), action, maxretry, bantime], action)
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "toggle_fail2ban":
+            mode = str(payload.get("mode") or "restart").strip().lower()
+            if mode not in {"start", "stop", "restart"}:
+                return jsonify({"ok": False, "error": "Invalid Fail2Ban mode."}), 400
+            ok, msg = _start(f"{mode.title()} Fail2Ban", ["bash", str(ACTIONS_SCRIPT), "toggle_fail2ban", mode], f"f2b_{mode}")
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "ufw_allow":
+            port_raw = str(payload.get("port") or "").strip()
+            proto = str(payload.get("proto") or "tcp").strip().lower()
+            if not port_raw.isdigit() or not (1 <= int(port_raw) <= 65535):
+                return jsonify({"ok": False, "error": "Port must be between 1 and 65535."}), 400
+            if proto not in {"tcp", "udp", "any"}:
+                return jsonify({"ok": False, "error": "Protocol must be tcp, udp, or any."}), 400
+            ok, msg = _start(f"Allow UFW {port_raw}/{proto}", ["bash", str(ACTIONS_SCRIPT), "ufw_allow", port_raw, proto], "ufw_allow")
+            return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
+
+        if action == "ufw_delete":
+            rule_num = str(payload.get("rule_num") or "").strip()
+            if not rule_num.isdigit() or int(rule_num) < 1:
+                return jsonify({"ok": False, "error": "Invalid rule number."}), 400
+            ok, msg = _start(f"Delete UFW Rule #{rule_num}", ["bash", str(ACTIONS_SCRIPT), "ufw_delete", rule_num], "ufw_delete")
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 
         if action == "create_swap":
             size = str(payload.get("size") or "2").strip()
             if size not in {"1", "2", "4", "8"}:
                 return jsonify({"ok": False, "error": "Swap size must be 1, 2, 4, or 8 GB."}), 400
-            ok, msg = runner.start_command(
-                title=f"Create {size}GB Swap File",
-                cmd=["bash", str(ACTIONS_SCRIPT), "create_swap", size],
-                reload_panel_on_success=False,
+            ok, msg = _start(
+                f"Create {size}GB Swap",
+                ["bash", str(ACTIONS_SCRIPT), "create_swap", size],
+                "create_swap",
             )
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 
@@ -335,10 +463,10 @@ def create_blueprint(app: Flask) -> Blueprint:
                     raise ValueError
             except ValueError:
                 return jsonify({"ok": False, "error": "SSH port must be 1–65535."}), 400
-            ok, msg = runner.start_command(
-                title=f"Update SSH Port to {port}",
-                cmd=["bash", str(ACTIONS_SCRIPT), "ssh_set_port", str(port)],
-                reload_panel_on_success=False,
+            ok, msg = _start(
+                f"Set SSH Port {port}",
+                ["bash", str(ACTIONS_SCRIPT), "ssh_set_port", str(port)],
+                "ssh_set_port",
             )
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 
@@ -347,10 +475,10 @@ def create_blueprint(app: Flask) -> Blueprint:
             val = str(payload.get("value") or "").strip().lower()
             if key not in {"PasswordAuthentication", "PubkeyAuthentication"} or val not in {"yes", "no"}:
                 return jsonify({"ok": False, "error": "Invalid SSH toggle parameters."}), 400
-            ok, msg = runner.start_command(
-                title=f"Set {key} = {val}",
-                cmd=["bash", str(ACTIONS_SCRIPT), "ssh_toggle", key, val],
-                reload_panel_on_success=False,
+            ok, msg = _start(
+                f"Set {key} = {val}",
+                ["bash", str(ACTIONS_SCRIPT), "ssh_toggle", key, val],
+                "ssh_toggle",
             )
             return jsonify({"ok": ok, "message": msg}), (200 if ok else 409)
 

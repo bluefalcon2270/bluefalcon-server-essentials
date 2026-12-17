@@ -1,5 +1,13 @@
 # Changelog
 
+## [v1.9] - 2026-12-17
+### Added
+- **Combined `Updates & Packages` Tab with Selective Installs & 4 Preview Layouts (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Merged System Update and Packages & Docker into one tab with selectable/deselectable packages, plain-English `ⓘ` tooltips for every package, selective `install_selected` backend action, and 4 switchable layout previews.
+- **Full Interactive `Hardening & Tuning` Controls (`core/actions.sh`, `panel_plugin/routes.py`, `essentials.html`):** Added live animated/cancelable buttons plus state-aware controls: Kernel BBR Enable/Disable, Fail2Ban Install/Start/Stop/Settings (`maxretry`, `bantime`)/Remove + live banned IP count, UFW Enable/Disable/Reload + interactive Firewall Rules port manager, and Swap Create/Resize/Remove.
+
+### Changed
+- **Short Header Title & Balanced `SSH Settings` Layout (`essentials.html`):** Shortened header title to `Essentials` and combined `SSH Port` + `Authentication` into one balanced card with zero dead vertical space.
+
 ## [v1.8] - 2026-12-17
 ### Changed
 - **Minimal UI with Plain-English Info (`ⓘ`) Popovers (`essentials.html`):** Removed distracting technical paragraphs and redundant labels (`Current Port`, `PasswordAuthentication — YES`, etc.), replacing them with sleek hover/tap `ⓘ` info popovers beside each heading and routing all alerts through Panel Core's global floating toasts.
