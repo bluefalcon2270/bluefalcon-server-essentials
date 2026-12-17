@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.16] - 2026-12-17
+### Changed
+- **Local Workspace Layout:** Updated `.agents/AGENTS.md` and `tests/test_essentials_plugin.py` sibling `Panel` path to match `d:\Dev\Github\BlueFalcon\10- Server Suite\`.
+
 ## [v1.15] - 2026-12-17
 ### Fixed
 - **SSH Password Login Toggle Override (`core/actions.sh`):** Wrote SSH directives into `/etc/ssh/sshd_config.d/00-bluefalcon.conf` (which loads before `50-cloud-init.conf` under OpenSSH's first-match-wins rule) alongside `sshd_config`, disabled `KbdInteractiveAuthentication` when turning off `PasswordAuthentication`, and added an anti-lockout guard preventing both Password and SSH Key login from being disabled at the same time.
