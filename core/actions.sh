@@ -308,9 +308,15 @@ check_tcp_port_conflict() {
     cur_ssh="$(get_ssh_value "port" "22")"
     [[ "${port}" == "${cur_ssh}" ]] && return 0
 
-    if [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+    local panel_dir=""
+    if [[ -x "/opt/bluefalcon/suite/.venv/bin/python" ]]; then
+        panel_dir="/opt/bluefalcon/suite"
+    elif [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+        panel_dir="/opt/bluefalcon/panel"
+    fi
+    if [[ -n "${panel_dir}" ]]; then
         local panel_port
-        panel_port="$(cd /opt/bluefalcon/panel && /opt/bluefalcon/panel/.venv/bin/python -m app.cli_helper get-port 2>/dev/null || true)"
+        panel_port="$(cd "${panel_dir}" && "${panel_dir}/.venv/bin/python" -m app.cli_helper get-port 2>/dev/null || true)"
         if [[ "${panel_port}" == "${port}" ]]; then
             echo -e "${RED}[✖] Port ${port}/tcp is already in use by BlueFalcon Web Panel.${NC}"
             return 1
@@ -636,9 +642,15 @@ action_enable_ufw() {
     echo -e "${GREEN}[✔]${NC} Allowed SSH port ${ssh_port}/tcp."
 
     # Also allow active BlueFalcon Web Panel port if installed
-    if [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+    local panel_dir=""
+    if [[ -x "/opt/bluefalcon/suite/.venv/bin/python" ]]; then
+        panel_dir="/opt/bluefalcon/suite"
+    elif [[ -x "/opt/bluefalcon/panel/.venv/bin/python" ]]; then
+        panel_dir="/opt/bluefalcon/panel"
+    fi
+    if [[ -n "${panel_dir}" ]]; then
         local panel_port
-        panel_port="$(cd /opt/bluefalcon/panel && /opt/bluefalcon/panel/.venv/bin/python -m app.cli_helper get-port 2>/dev/null || true)"
+        panel_port="$(cd "${panel_dir}" && "${panel_dir}/.venv/bin/python" -m app.cli_helper get-port 2>/dev/null || true)"
         if [[ "${panel_port}" =~ ^[0-9]+$ ]]; then
             ufw allow "${panel_port}/tcp" comment "BlueFalcon Web Panel"
             echo -e "${GREEN}[✔]${NC} Allowed BlueFalcon Web Panel port ${panel_port}/tcp."

@@ -1,5 +1,9 @@
 # Changelog
 
+## [v1.20] - 2026-12-19
+### Changed
+- **Unified Server Suite Compatibility:** Updated Web Panel port/UFW lookups, test imports, and README links to use the unified **BlueFalcon Server Suite v10.0** (`/opt/bluefalcon/suite`, with `/opt/bluefalcon/panel` fallback).
+
 ## [v1.19] - 2026-12-18
 ### Changed
 - **Mobile Header Inline Badges (`panel_plugin/templates/essentials.html`):** Placed `Installed` and `Missing` pills on the same row as `System & Packages` (right-aligned) on phone screens with tighter sizing under `480px`, keeping `Apply Selected` + `⋯` full-width on row 2 and desktop centered.

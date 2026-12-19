@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PANEL_REPO = REPO_ROOT.parent / "Panel"
+PANEL_REPO = REPO_ROOT.parent / "Suite"
 
 
 def test_manifest_is_valid():
